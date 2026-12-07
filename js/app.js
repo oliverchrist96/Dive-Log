@@ -3,7 +3,7 @@ import { createZip, readZip } from './zip.js';
 import * as plus from './pluscode.js';
 import { BUDDY_CHECK, TOPICS, DISCLAIMER } from './knowledge.js';
 
-const VERSION = '0.8.0';
+const VERSION = '0.9.0';
 const $app = document.getElementById('app');
 const RED_SEA = [26.5, 34.5];
 
@@ -19,10 +19,10 @@ const I = {
   back: '<path d="M15 5l-7 7 7 7"/>',
   chev: '<path d="M9 5l7 7-7 7"/>',
   gps: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
-  flag: '<rect x="3" y="5" width="18" height="14" rx="1.5" fill="#e0242b" stroke="none"/><path d="M3.5 5.5L20.5 18.5" stroke="#fff" stroke-width="3" stroke-linecap="butt"/>',
   book: '<path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z"/><path d="M12 6.5v13"/>',
   wave: '<path d="M2 15c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/><path d="M2 19c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/>',
 };
+const LOGO = '<svg class="ic logo" viewBox="160 250 730 510" aria-hidden="true"><g fill="var(--accent)"><path d="M250 640 Q250 400 480 400 Q710 400 710 640 Z"/><rect x="215" y="628" width="540" height="44" rx="22"/><path d="M690 640 Q700 560 770 560 Q830 560 830 615 Q830 660 770 660 L690 660 Z"/><rect x="300" y="650" width="70" height="95" rx="35"/><rect x="575" y="650" width="70" height="95" rx="35"/><path d="M230 636 Q190 646 178 672 L240 672 Z"/></g><g fill="none" stroke="#000" stroke-width="16" stroke-linecap="round"><path d="M300 560 Q480 520 660 560"/><path d="M400 418 L430 548 M560 418 L530 548"/></g><circle cx="788" cy="598" r="14" fill="#000"/><g fill="none" stroke="var(--accent)" stroke-width="16" opacity=".7"><circle cx="820" cy="470" r="26"/><circle cx="862" cy="370" r="19"/><circle cx="832" cy="285" r="13"/></g></svg>';
 const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${I[n]}</svg>`;
 
 // ---------- helpers ----------
@@ -211,7 +211,7 @@ async function homeView() {
 
   $app.innerHTML = `
     <header class="home-head">
-      <div><p class="eyebrow">${esc(dateStr)}</p><h1 class="hero-title">${icon('flag', 'flag')}${owner ? `Hallo ${esc(owner)}` : 'Dive Log'}</h1></div>
+      <div><p class="eyebrow">${esc(dateStr)}</p><h1 class="hero-title">${LOGO}${owner ? `Hallo ${esc(owner)}` : 'Schildi'}</h1></div>
       <a class="icon-btn" href="#/setup" aria-label="Einstellungen">${icon('gear')}</a>
     </header>
 
@@ -1121,7 +1121,7 @@ async function setupView() {
   const hiddenCount = (settings.hiddenFields || []).length;
   $app.innerHTML = `
     ${header('Einstellungen', { back: ['#/', 'Start'] })}
-    ${standalone ? '' : `<div class="callout">In Safari auf <b>Teilen</b> und dann <b>Zum Home-Bildschirm</b> tippen. Dann läuft Dive Log als App im Vollbild, und eure Daten bleiben dauerhaft gespeichert.</div>`}
+    ${standalone ? '' : `<div class="callout">In Safari auf <b>Teilen</b> und dann <b>Zum Home-Bildschirm</b> tippen. Dann läuft Schildi als App im Vollbild, und eure Daten bleiben dauerhaft gespeichert.</div>`}
     <form id="f" class="form" autocomplete="off">
       <p class="label">Profil</p>
       <div class="group">
@@ -1148,7 +1148,7 @@ async function setupView() {
       <label class="btn small">Backup laden<input type="file" id="imp" accept=".zip,application/zip" hidden></label>
     </div>
     <p class="small" id="bstatus"></p>
-    <p class="small muted center">Dive Log v${VERSION} · Open Source · Daten bleiben lokal</p>`;
+    <p class="small muted center">Schildi v${VERSION} · Open Source · Daten bleiben lokal</p>`;
 
   qs('#f').addEventListener('submit', async (e) => {
     e.preventDefault();

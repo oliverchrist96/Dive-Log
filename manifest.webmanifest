@@ -1,6 +1,6 @@
 {
-  "name": "Dive Log",
-  "short_name": "Dive Log",
+  "name": "Schildi",
+  "short_name": "Schildi",
   "description": "Persönliches Tauch-Logbuch",
   "start_url": "./",
   "scope": "./",
