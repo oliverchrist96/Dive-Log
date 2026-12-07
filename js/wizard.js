@@ -95,10 +95,19 @@ export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, s
     box.className = `wz-weather ${w.state}`;
     if (w.state !== 'ok') { box.textContent = msg[w.state]; return; }
     const parts = [];
-    if (w.water != null && on('waterTemp')) { parts.push(`Wasser ${fmt1(w.water)} °C`); if (!touched.water) d.waterTemp = round(w.water, 0.5); }
-    if (w.air != null && on('airTemp')) { parts.push(`Luft ${fmt1(w.air)} °C`); if (!touched.air) d.airTemp = Math.round(w.air); }
-    box.innerHTML = `Laut Wetterdaten: <b>${parts.join(', ')}</b>. Ich hab's schon eingestellt, du kannst es noch ändern.<small>Daten: Open-Meteo.com</small>`;
-    repaint();
+    const useW = w.water != null && on('waterTemp');
+    const useA = w.air != null && on('airTemp');
+    if (useW) parts.push(`Wasser ${fmt1(w.water)} °C`);
+    if (useA) parts.push(`Luft ${fmt1(w.air)} °C`);
+    if (!parts.length) { box.textContent = msg.none; return; }
+    box.innerHTML = `<span>Laut Wetterdaten: <b>${parts.join(', ')}</b></span><button class="btn small primary" type="button">Übernehmen</button><small>Daten: Open-Meteo.com</small>`;
+    box.querySelector('button').onclick = (e) => {
+      if (useW) d.waterTemp = round(w.water, 0.5);
+      if (useA) d.airTemp = Math.round(w.air);
+      e.target.textContent = 'Übernommen ✓';
+      e.target.disabled = true;
+      repaint();
+    };
   }
 
   // Recently used sites first.
@@ -115,15 +124,13 @@ export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, s
       key: 'date', q: 'Hey! Wann warst du tauchen?', hint: 'Wisch die Räder nach links oder rechts.', noSkip: true,
       render: () => `
         <p class="wz-sub">Tag</p>${wheelHtml('wDay', dayItems())}
-        ${on('time') ? `<p class="wz-sub">Stunde</p>${wheelHtml('wHour', Array.from({ length: 24 }, (_, h) => [pad(h), `${pad(h)}`]))}
-        <p class="wz-sub">Minute</p>${wheelHtml('wMin', Array.from({ length: 12 }, (_, m) => [pad(m * 5), `:${pad(m * 5)}`]))}` : ''}
+        ${on('time') ? `<p class="wz-sub">Uhrzeit</p>${wheelHtml('wTime', Array.from({ length: 288 }, (_, k) => { const t = `${pad(Math.floor(k / 12))}:${pad((k % 12) * 5)}`; return [t, t]; }))}` : ''}
         <p class="wz-pick-date">Länger her? <label class="link">Datum wählen<input type="date" id="wDate" value="${d.date}"></label></p>`,
       bind: (el) => {
         wheel(el.querySelector('#wDay'), d.date, (v) => (d.date = v));
         if (on('time')) {
           const [h, m] = (d.time || '10:00').split(':');
-          wheel(el.querySelector('#wHour'), h, (v) => (d.time = `${v}:${d.time.split(':')[1] || '00'}`));
-          wheel(el.querySelector('#wMin'), pad(Math.floor(+m / 5) * 5), (v) => (d.time = `${d.time.split(':')[0]}:${v}`));
+          wheel(el.querySelector('#wTime'), `${pad(+h)}:${pad(Math.floor(+m / 5) * 5)}`, (v) => (d.time = v));
         }
         el.querySelector('#wDate').onchange = (e) => { if (e.target.value) { d.date = e.target.value; show(index); } };
       },
@@ -294,7 +301,7 @@ export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, s
           const v = d.visibility;
           el.querySelector('#wVVal').textContent = `${v}${v >= 40 ? '+' : ''} m`;
           el.querySelector('#vFog').setAttribute('opacity', (0.92 - (v / 40) * 0.85).toFixed(2));
-          el.querySelector('#vFar').setAttribute('opacity', clamp((v - 15) / 15, 0, 1).toFixed(2));
+          el.querySelector('#vFar').setAttribute('opacity', clamp((v - 8) / 14, 0, 1).toFixed(2));
           el.querySelector('#vMid').setAttribute('opacity', clamp((v - 5) / 10, 0, 1).toFixed(2));
         };
         el.querySelector('#wVisR').oninput = (e) => { d.visibility = +e.target.value; paint(); };
@@ -455,7 +462,7 @@ export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, s
     for (let i = -120; i <= 1; i++) {
       const t = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
       const v = iso(t);
-      days.push([v, i === 0 ? '<small>Heute</small>' + t.getDate() + '.' : i === -1 ? '<small>Gestern</small>' + t.getDate() + '.' : `<small>${wd[t.getDay()]}</small>${t.getDate()}.${t.getMonth() + 1}.`]);
+      days.push([v, `<small>${i === 0 ? 'Heute' : i === -1 ? 'Gestern' : wd[t.getDay()]}</small>${t.getDate()}.${t.getMonth() + 1}.`]);
     }
     if (!days.some((x) => x[0] === d.date)) days.unshift([d.date, `<small>${new Date(d.date).getFullYear()}</small>${new Date(d.date).getDate()}.${new Date(d.date).getMonth() + 1}.`]);
     return days;
@@ -493,9 +500,9 @@ export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, s
       <div class="wz-talk"><div class="wz-turtle">${LOGO}</div><div class="wz-bubble"><p id="wQ"></p><span id="wHint"></span></div></div>
       <div class="wz-body" id="wBody"></div>
       <div class="wz-nav">
-        <button class="btn wz-back" id="wBack" aria-label="Zurück">‹</button>
-        <button class="btn" id="wSkip">Überspringen</button>
-        <button class="btn primary" id="wNext">Weiter</button>
+        <button class="btn" id="wBack">‹ Zurück</button>
+        <button class="btn ghost" id="wSkip">Überspringen</button>
+        <button class="btn primary" id="wNext">Weiter ›</button>
       </div>
     </div>`;
   const $ = (s) => app.querySelector(s);
@@ -510,7 +517,7 @@ export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, s
     $('#wBack').disabled = i === 0;
     $('#wBack').style.visibility = review && !s.final ? 'hidden' : 'visible';
     $('#wSkip').style.visibility = s.noSkip ? 'hidden' : 'visible';
-    $('#wNext').textContent = s.final ? 'Speichern' : review ? 'Zur Übersicht' : 'Weiter';
+    $('#wNext').textContent = s.final ? 'Speichern ✓' : review ? 'Übersicht ›' : 'Weiter ›';
     const body = $('#wBody');
     body.innerHTML = s.render();
     body.classList.remove('in');
@@ -606,24 +613,41 @@ function setQuarter(el, f) {
 // The view through a dive mask: reef, corals and fish fade with visibility.
 function maskSvg() {
   const fish = (x, y, s, c) => `<path transform="translate(${x} ${y}) scale(${s})" fill="${c}" d="M0 0c8-8 22-8 30 0-8 8-22 8-30 0zM30 0l10-7v14z"/>`;
+  const fishL = (x, y, s, c) => `<path transform="translate(${x} ${y}) scale(${-s} ${s})" fill="${c}" d="M0 0c8-8 22-8 30 0-8 8-22 8-30 0zM30 0l10-7v14z"/>`;
+  // Symmetric frame around x = 160, with a nose pocket in the middle.
+  const frame = 'M30 30h260a22 22 0 0 1 22 22v62a34 34 0 0 1-34 34h-80c-8-24-18-38-38-38s-30 14-38 38h-80a34 34 0 0 1-34-34v-62a22 22 0 0 1 22-22z';
+  const branch = (x, y, s, c) => `<g transform="translate(${x} ${y}) scale(${s})" stroke="${c}" stroke-width="5" stroke-linecap="round" fill="none"><path d="M0 0v-30M0-14l-12-14M0-20l11-13M-12-28l-4-8M11-33l5-7"/></g>`;
+  const fan = (x, y, s, c) => `<path transform="translate(${x} ${y}) scale(${s})" fill="${c}" d="M0 0c-3-10-22-14-24-30 6-10 18-14 24-14s18 4 24 14c-2 16-21 20-24 30z"/>`;
   return `<svg class="wz-mask" viewBox="0 0 320 190">
     <defs>
-      <clipPath id="mClip"><path d="M30 30h260a22 22 0 0 1 22 22v62a34 34 0 0 1-34 34h-84l-12-20a12 12 0 0 0-20 0l-12 20H42A34 34 0 0 1 8 114V52a22 22 0 0 1 22-22z"/></clipPath>
+      <clipPath id="mClip"><path d="${frame}"/></clipPath>
       <linearGradient id="mSea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2aa3a4"/><stop offset="1" stop-color="#0b4a5a"/></linearGradient>
     </defs>
     <g clip-path="url(#mClip)">
       <rect width="320" height="190" fill="url(#mSea)"/>
-      <g id="vFar" fill="#0f5f6b">${fish(220, 70, 0.5, '#0f5f6b')}${fish(250, 58, 0.4, '#0f5f6b')}${fish(70, 62, 0.45, '#0f5f6b')}
-        <path d="M0 130c30-14 50-10 70-20s40-4 60 2 60-14 90-8 70 6 100-4v80H0z" fill="#0e5664"/></g>
-      <g id="vMid">${fish(150, 92, 0.75, '#ffd166')}${fish(110, 105, 0.6, '#f4a259')}
-        <path d="M0 150c20-10 40-6 60-14s30 4 50 0 40-16 70-10 50 12 80 4 40-6 60-2v60H0z" fill="#0b4652"/></g>
-      ${fish(40, 128, 1, '#ffd166')}${fish(232, 120, 0.9, '#8be0c5')}
-      <g fill="#3b7a57"><path d="M18 190c0-30 6-44 14-56 4 14 2 26 8 34 2-18 10-26 16-30-2 20 2 36 0 52z"/><path d="M262 190c2-24 8-40 16-48 2 12 0 22 6 28 4-14 10-20 18-22-6 16-4 30-6 42z"/></g>
-      <g fill="#e07a5f" opacity=".85"><circle cx="90" cy="178" r="10"/><circle cx="104" cy="182" r="8"/><circle cx="214" cy="180" r="11"/></g>
+      <g id="vFar" fill="#13646f">
+        <g transform="rotate(-8 205 100)">
+          <path d="M150 104h120l-14 22h-96z"/>
+          <path d="M176 104v-14h40v14M222 104v-26M226 80l-10-4M196 90v-20"/>
+          <path d="M176 104v-14h40v14z"/><rect x="220" y="70" width="4" height="34"/><rect x="194" y="74" width="3" height="16"/>
+          <circle cx="186" cy="97" r="2.5" fill="#2aa3a4"/><circle cx="198" cy="97" r="2.5" fill="#2aa3a4"/>
+        </g>
+        ${fish(250, 56, 0.4, '#13646f')}${fishL(90, 60, 0.45, '#13646f')}${fish(64, 74, 0.35, '#13646f')}
+        <path d="M0 122c30-12 50-8 70-16s40-2 60 4 60-12 90-6 70 6 100-4v90H0z" fill="#0f5a66"/>
+        ${branch(40, 118, 0.8, '#0f5a66')}${fan(285, 118, 0.7, '#0f5a66')}${branch(128, 116, 0.6, '#0f5a66')}
+      </g>
+      <g id="vMid">${fish(150, 90, 0.75, '#ffd166')}${fishL(130, 104, 0.6, '#f4a259')}
+        <path d="M0 150c20-10 40-6 60-14s30 4 50 0 40-16 70-10 50 12 80 4 40-6 60-2v60H0z" fill="#0b4652"/>
+        ${fan(78, 146, 0.9, '#c0577a')}${branch(250, 146, 0.9, '#d98c4a')}${branch(200, 150, 0.7, '#c0577a')}
+      </g>
+      ${fish(40, 126, 1, '#ffd166')}${fishL(268, 118, 0.9, '#8be0c5')}
+      <g fill="#3b7a57"><path d="M18 190c0-30 6-44 14-56 4 14 2 26 8 34 2-18 10-26 16-30-2 20 2 36 0 52z"/><path d="M302 190c0-30-6-44-14-56-4 14-2 26-8 34-2-18-10-26-16-30 2 20-2 36 0 52z"/></g>
+      <g fill="#e07a5f" opacity=".85"><circle cx="92" cy="178" r="10"/><circle cx="106" cy="182" r="8"/><circle cx="214" cy="180" r="10"/><circle cx="228" cy="183" r="8"/></g>
+      ${branch(150, 190, 0.8, '#e9a06b')}
       <rect id="vFog" width="320" height="190" fill="#6d9a98"/>
     </g>
-    <path d="M30 30h260a22 22 0 0 1 22 22v62a34 34 0 0 1-34 34h-84l-12-20a12 12 0 0 0-20 0l-12 20H42A34 34 0 0 1 8 114V52a22 22 0 0 1 22-22z" fill="none" stroke="#1c1c1e" stroke-width="10"/>
-    <path d="M30 30h260a22 22 0 0 1 22 22v62a34 34 0 0 1-34 34h-84l-12-20a12 12 0 0 0-20 0l-12 20H42A34 34 0 0 1 8 114V52a22 22 0 0 1 22-22z" fill="none" stroke="#4cc38a" stroke-width="2.5" opacity=".7"/>
-    <path d="M60 44c30-6 60-6 80-2" stroke="#fff" stroke-opacity=".25" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <path d="${frame}" fill="none" stroke="#1c1c1e" stroke-width="10"/>
+    <path d="${frame}" fill="none" stroke="#4cc38a" stroke-width="2.5" opacity=".7"/>
+    <path d="M58 44c24-5 48-5 66-2M196 42c18-3 42-3 66 2" stroke="#fff" stroke-opacity=".25" stroke-width="5" fill="none" stroke-linecap="round"/>
   </svg>`;
 }

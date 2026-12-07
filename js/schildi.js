@@ -2,6 +2,12 @@
 // and presents the patch notes once after an update.
 
 export const CHANGELOG = [
+  { v: '0.17.0', notes: [
+    'Die Uhrzeit drehst du jetzt an einem einzigen Rad, zum Beispiel 09:30. Beim Tag siehst du immer den Monat.',
+    'Die Wetterdaten übernehme ich nur noch, wenn du auf „Übernehmen“ tippst.',
+    'Meine Taucherbrille ist jetzt symmetrisch, und im Hintergrund liegen Korallen und ein Wrack.',
+    'Unten gibt es jetzt drei gleiche Knöpfe: Zurück, Überspringen und Weiter.',
+  ] },
   { v: '0.16.0', notes: [
     'Datum und Uhrzeit drehst du jetzt an Rädern.',
     'Bei „Wo warst du?“ siehst du eure Plätze auf der Karte. Tippen legt einen neuen an.',

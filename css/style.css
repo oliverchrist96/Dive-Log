@@ -358,7 +358,7 @@ button.link { background: none; border: 0; padding: 0; font: inherit; cursor: po
 .wz-body { flex: 1; }
 .wz-body.in { animation: wz-in .3s ease-out; }
 @keyframes wz-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
-.wz-nav { display: grid; grid-template-columns: 52px 1fr 1.4fr; gap: 10px; padding: 18px 0 8px; position: sticky; bottom: 0; background: linear-gradient(transparent, var(--bg) 30%); }
+.wz-nav { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; padding: 18px 0 8px; position: sticky; bottom: 0; background: linear-gradient(transparent, var(--bg) 30%); }
 .wz-body input:not([type=range]), .wz-body textarea { width: 100%; box-sizing: border-box; background: var(--field); border: 1px solid #2a2a2e; color: var(--fg); border-radius: 12px; padding: 12px 14px; font: inherit; font-size: 16px; }
 .wz-body label span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 5px; }
 .wz-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
@@ -454,8 +454,9 @@ button.link { background: none; border: 0; padding: 0; font: inherit; cursor: po
 .wz-stops button:nth-child(1) { left: 0; } .wz-stops button:nth-child(2) { left: 33.33%; } .wz-stops button:nth-child(3) { left: 66.67%; } .wz-stops button:nth-child(4) { left: 100%; }
 .wz-stops button.on { color: var(--fg); font-weight: 600; }
 
-.wz-nav .wz-back { padding: 0; font-size: 28px; line-height: 1; }
-.wz-nav .wz-back:disabled { opacity: .3; }
+.wz-nav .btn { padding: 14px 6px; font-size: 15px; white-space: nowrap; }
+.wz-nav .btn:disabled { opacity: .3; }
+.wz-nav #wSkip { color: var(--muted); border-color: #2a2a2e; }
 /* wheels */
 .wz-wheel { position: relative; margin: 0 -18px; }
 .wz-wheel::before { content: ''; position: absolute; left: 50%; top: 4px; bottom: 4px; width: 74px; margin-left: -37px; border-radius: 14px; background: #0e2c20; border: 1px solid var(--blue); pointer-events: none; }
@@ -520,3 +521,10 @@ button.link { background: none; border: 0; padding: 0; font: inherit; cursor: po
 .wz-sum b em { color: #555; font-style: normal; }
 .wz-sum i { color: #555; font-style: normal; font-size: 20px; }
 .wz-body [hidden] { display: none !important; }
+
+/* v0.17 */
+#wTime button { width: 84px; }
+#wTime .strip { padding: 4px calc(50% - 42px); }
+#wTime::before { width: 84px; margin-left: -42px; }
+.wz-weather button { margin: 10px 0 2px; display: flex; }
+.wz-weather button:disabled { background: var(--navy-2); color: #fff; border-color: var(--navy-2); }
