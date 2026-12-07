@@ -5,10 +5,10 @@ Persönliches Tauch-Logbuch als Web-App fürs iPhone. Kein App Store, kein Mac, 
 ## Funktionen
 - Logbuch mit Nummer, Datum, Platz, Tiefe, Dauer, Temperatur, Sicht, Flaschendruck, Buddy, Sichtungen, Bewertung, Notizen
 - Karte mit Tauchplätzen (OpenStreetMap dunkel oder Satellit), Plätze per Tippen oder GPS setzen
-- Fotos und Videos (z. B. GoPro) pro Tauchgang, Vollbild-Ansicht mit Wischen
 - Standard-Ausrüstung wird automatisch vorausgefüllt
 - Statistik: Rekorde, Tauchgänge pro Jahr, Top-Plätze, Sichtungen
-- Backup als ZIP (mit oder ohne Videos) und Wiederherstellen
+- Backup als eine JSON-Datei, Speicherort frei wählbar, und Wiederherstellen
+- Tauchgänge an den Buddy schicken (es kommen nur fehlende dazu)
 - Offline nutzbar (Service Worker)
 
 ## Installation auf dem iPhone

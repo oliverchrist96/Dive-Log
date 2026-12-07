@@ -2,6 +2,10 @@
 // and presents the patch notes once after an update.
 
 export const CHANGELOG = [
+  { v: '0.13.0', notes: [
+    'Backup ist jetzt eine einzige Datei. Ein Tipp, und du wählst selbst, wo sie hin soll.',
+    'Fotos und Videos sind raus, die habt ihr ja in der Mediathek.',
+  ] },
   { v: '0.12.1', notes: [
     'Ich singe jetzt bei jedem dritten Öffnen mein Lied.',
   ] },
@@ -81,7 +85,7 @@ function pickLine() {
   else if (h >= 23 || h < 5) pool.push(...LINES.night, ...LINES.night);
   const lb = +localStorage.getItem('lastBackup') || 0;
   if (localStorage.getItem(SEEN_KEY) && Date.now() - lb > 30 * 864e5 && Math.random() < 0.3) {
-    return 'Lange kein Backup gemacht. Magst du es in den Einstellungen in iCloud sichern?';
+    return 'Lange kein Backup gemacht. Magst du in den Einstellungen eins speichern?';
   }
   const last = localStorage.getItem(LAST_KEY);
   let line;

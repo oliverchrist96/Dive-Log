@@ -1,10 +1,10 @@
 import * as db from './db.js';
-import { createZip, readZip } from './zip.js';
+import { readZip } from './zip.js';
 import * as plus from './pluscode.js';
 import { BUDDY_CHECK, TOPICS, DISCLAIMER, BUDDY_IC, GEAR_IC, GEAR_UNIT, GEAR_BASIC, GEAR_UNIT_SVG, GEAR_BASIC_SVG } from './knowledge.js';
 import { startSchildi } from './schildi.js';
 
-const VERSION = '0.12.1';
+const VERSION = '0.13.0';
 const $app = document.getElementById('app');
 const RED_SEA = [26.5, 34.5];
 
@@ -232,7 +232,7 @@ async function homeView() {
     ${last ? `
     <p class="label">Letzter Tauchgang</p>
     <a class="card last" href="#/dive/${last.id}">
-      ${last.cover ? `<img src="${blobUrl(last.cover)}" alt="">` : `<div class="noimg">${icon('wave')}</div>`}
+      <div class="noimg">${icon('wave')}</div>
       <div><b>${esc(lastSite?.name || 'Unbekannter Platz')}</b>
       <span>${fmtDate(last.date, { day: 'numeric', month: 'long', year: 'numeric' })}</span>
       <span>${fmt(last.maxDepth, 'm')} · ${fmt(last.duration, 'min', 0)}</span></div>
@@ -258,7 +258,7 @@ async function homeView() {
 
 // ---------- log ----------
 const diveRow = (d, s) => `<li data-text="${esc([s?.name, s?.area, d.title, d.center, d.buddy, d.notes, ...(d.sightings || [])].join(' ').toLowerCase())}"><a href="#/dive/${d.id}">
-  ${d.cover ? `<img class="cover" src="${blobUrl(d.cover)}" alt="">` : `<span class="cover none">${icon('wave')}</span>`}
+  <span class="cover none">${icon('wave')}</span>
   <span class="main"><span class="t">${esc(s?.name || 'Unbekannter Platz')}</span>
   <span class="s">${fmtDate(d.date)} · ${fmt(d.maxDepth, 'm')} · ${fmt(d.duration, 'min', 0)}${d.title ? ' · ' + esc(d.title) : ''}</span></span>
   <span class="no">#${d.no ?? ''}</span></a></li>`;
@@ -288,8 +288,7 @@ async function logView() {
 async function diveView(id) {
   const dive = await db.get('dives', id);
   if (!dive) return (location.hash = '#/log');
-  const [site, media] = await Promise.all([dive.siteId ? db.get('sites', dive.siteId) : null, db.mediaForDive(id)]);
-  media.sort((a, b) => a.createdAt - b.createdAt);
+  const site = dive.siteId ? await db.get('sites', dive.siteId) : null;
   const used = dive.startBar && dive.endBar ? dive.startBar - dive.endBar : null;
   const row = (k, v) => (v === null || v === undefined || v === '' ? '' : `<dt>${k}</dt><dd>${v}</dd>`);
   const stars = dive.rating ? '★'.repeat(dive.rating) + '<span class="off">' + '★'.repeat(5 - dive.rating) + '</span>' : '';
@@ -319,23 +318,11 @@ async function diveView(id) {
 
   $app.innerHTML = `
     ${header('', { back: ['#/log', 'Logbuch'], action: `<a class="btn small" href="#/dive/${id}/edit">Bearbeiten</a>` })}
-    ${dive.cover ? `<div class="dive-hero" style="background-image:url(${blobUrl(dive.cover)})"></div>` : ''}
     <p class="eyebrow">Tauchgang #${dive.no ?? ''}${dive.title && on('title') ? ' · ' + esc(dive.title) : ''}</p>
     <h1 class="page tight">${esc(site?.name || 'Unbekannter Platz')}</h1>
     <p class="sub">${fmtDate(dive.date, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}${dive.time && on('time') ? ', ' + esc(dive.time) + ' Uhr' : ''}${site?.area ? ' · ' + esc(site.area) : ''}</p>
     ${stars && on('rating') ? `<p class="stars">${stars}</p>` : ''}
     ${tiles.length ? `<div class="stats4" style="grid-template-columns:repeat(${tiles.length},1fr)">${tiles.join('')}</div>` : ''}
-
-    <p class="label">Fotos &amp; Videos ${media.length ? `<span class="muted">${media.length}</span>` : ''}</p>
-    <div class="grid" id="grid">${media
-      .map(
-        (m, i) => `<button class="tile" data-i="${i}">${m.thumb ? `<img src="${blobUrl(m.thumb)}" alt="">` : `<span class="ph">${m.type === 'video' ? '▶' : '▣'}</span>`}
-        ${m.type === 'video' ? `<span class="badge">▶ ${m.duration ? Math.round(m.duration) + 's' : 'Video'}</span>` : ''}</button>`
-      )
-      .join('')}
-      <label class="tile add"><input type="file" id="file" accept="image/*,video/*" multiple hidden>${icon('plus')}<small>Hinzufügen</small></label>
-    </div>
-    <p class="muted small" id="mstatus"></p>
 
     ${details ? `<p class="label">Details</p><dl class="kv card">${details}</dl>` : ''}
 
@@ -351,20 +338,8 @@ async function diveView(id) {
     map.dragging.disable();
   }
 
-  qs('#grid').addEventListener('click', (e) => {
-    const b = e.target.closest('button.tile');
-    if (b) openViewer(media, +b.dataset.i, () => route());
-  });
-  qs('#file').addEventListener('change', async (e) => {
-    const files = [...e.target.files];
-    if (!files.length) return;
-    const big = files.filter((f) => f.size > 1024 ** 3);
-    if (big.length && !confirm(`${big.length} Datei(en) sind größer als 1 GB und belegen viel Speicher. Trotzdem importieren?`)) return;
-    await addMedia(id, files, qs('#mstatus'));
-    route();
-  });
   qs('#del').addEventListener('click', async () => {
-    if (!confirm(`Tauchgang #${dive.no} inklusive ${media.length} Medien löschen?`)) return;
+    if (!confirm(`Tauchgang #${dive.no} löschen?`)) return;
     await db.deleteDive(id);
     toast('Gelöscht');
     location.hash = '#/log';
@@ -396,57 +371,6 @@ async function imageThumb(file, max, q) {
     }
   }
 }
-function videoThumb(file) {
-  return new Promise((resolve) => {
-    const v = document.createElement('video');
-    v.muted = true;
-    v.playsInline = true;
-    v.preload = 'auto';
-    const u = URL.createObjectURL(file);
-    let duration = null;
-    const done = (thumb) => {
-      clearTimeout(timer);
-      URL.revokeObjectURL(u);
-      resolve({ thumb, duration });
-    };
-    const timer = setTimeout(() => done(null), 10000);
-    v.onloadedmetadata = () => {
-      duration = Number.isFinite(v.duration) ? v.duration : null;
-      v.currentTime = Math.min(1.5, (duration || 2) / 2);
-    };
-    v.onseeked = async () => {
-      try { done(await drawThumb(v, v.videoWidth, v.videoHeight)); } catch { done(null); }
-    };
-    v.onerror = () => done(null);
-    v.src = u;
-    v.load();
-  });
-}
-
-async function addMedia(diveId, files, statusEl) {
-  await askPersist();
-  const dive = await db.get('dives', diveId);
-  let n = 0;
-  for (const f of files) {
-    n++;
-    statusEl.textContent = `Importiere ${n} von ${files.length} …`;
-    const type = f.type.startsWith('video') ? 'video' : 'image';
-    let thumb = null, duration = null;
-    try {
-      if (type === 'video') ({ thumb, duration } = await videoThumb(f));
-      else thumb = await imageThumb(f);
-    } catch {}
-    const blob = new Blob([f], { type: f.type });
-    await db.put('media', { id: db.uid(), diveId, type, mime: f.type, name: f.name, size: f.size, duration, blob, thumb, createdAt: Date.now() + n });
-    if (!dive.cover && thumb) {
-      dive.cover = thumb;
-      await db.put('dives', dive);
-    }
-  }
-  statusEl.textContent = '';
-  toast(`${files.length} Datei(en) hinzugefügt`);
-}
-
 function openViewer(list, start, onChange, { readonly = false } = {}) {
   let i = start;
   const ov = document.createElement('div');
@@ -1168,22 +1092,20 @@ async function setupView() {
       <a href="#/fields">${icon('log')}<span><b>Felder im Logbuch</b><small>${hiddenCount ? `${hiddenCount} ausgeblendet` : 'Alle sichtbar'}</small></span>${icon('chev', 'chev')}</a>
       <a href="#/gear">${icon('gear')}<span><b>Ausrüstungsprofile</b><small>${gear.list.length ? plural(gear.list.length, 'Profil', 'Profile') : 'Noch keins'}</small></span>${icon('chev', 'chev')}</a>
     </div>
-    <p class="label">Daten &amp; Backup</p>
+    <p class="label">Backup</p>
     <dl class="kv card">
-      <dt>Belegt</dt><dd>${est ? mb(est.usage || 0) : '–'}${est?.quota ? ` <span class="muted">von ${mb(est.quota)}</span>` : ''}</dd>
-      <dt>Dauerhaft</dt><dd>${persisted ? 'Ja' : standalone ? 'Ja (Home-Bildschirm)' : 'Nein'}</dd>
       <dt>Letztes Backup</dt><dd>${days === null ? 'Noch keins' : days === 0 ? 'Heute' : days === 1 ? 'Gestern' : `vor ${days} Tagen`}</dd>
+      <dt>Belegt</dt><dd>${est ? mb(est.usage || 0) : '–'}</dd>
     </dl>
-    <p class="small muted">Alle Daten liegen nur auf diesem iPhone. Sichert das Backup in iCloud: Beim Teilen „In Dateien sichern“ wählen, dann „iCloud Drive“. Zum Laden tippt ihr auf „Backup laden“ und wählt die Datei dort aus.</p>
+    <p class="small muted">Eine Datei mit allen Tauchgängen, Plätzen, Brevets und Einstellungen. Wo du sie speicherst, wählst du selbst, zum Beispiel „In Dateien sichern“ und dann iCloud Drive.</p>
     <div class="btnrow">
-      <button class="btn small primary" id="exp">Backup in iCloud sichern</button>
-      <button class="btn small" id="expAll">Mit Videos</button>
-      <label class="btn small">Backup laden<input type="file" id="imp" accept=".zip,application/zip" hidden></label>
+      <button class="btn small primary" id="exp" disabled>Backup speichern</button>
+      <label class="btn small">Backup laden<input type="file" id="imp" accept=".json,.txt,.zip,application/json,text/plain,application/zip" hidden></label>
     </div>
     <p class="label">Mit ${esc(buddyName)} teilen</p>
-    <p class="small muted">Schickt eure Tauchgänge an ${esc(buddyName)}, zum Beispiel per AirDrop oder WhatsApp. ${esc(buddyName)} tippt in Schildi auf „Backup laden“. Dabei kommen nur Tauchgänge dazu, die noch fehlen. Als Buddy steht dann dein Name drin, Einstellungen und Brevets bleiben unberührt.</p>
+    <p class="small muted">Schickt eure Tauchgänge an ${esc(buddyName)}, zum Beispiel per AirDrop oder WhatsApp. ${esc(buddyName)} tippt in Schildi auf „Backup laden“. Dann kommen nur Tauchgänge dazu, die noch fehlen, mit dir als Buddy. Einstellungen und Brevets bleiben unberührt.</p>
     <div class="btnrow">
-      <button class="btn small" id="expBuddy">Tauchgänge an ${esc(buddyName)} schicken</button>
+      <button class="btn small" id="expBuddy" disabled>Tauchgänge an ${esc(buddyName)} schicken</button>
     </div>
     <p class="small" id="bstatus"></p>
     <p class="small muted center">Schildi v${VERSION} · Open Source · Daten bleiben lokal</p>`;
@@ -1200,19 +1122,24 @@ async function setupView() {
     toast('Gespeichert');
   });
   const status = qs('#bstatus');
-  qs('#exp').addEventListener('click', () => exportBackup(false, status));
-  qs('#expBuddy').addEventListener('click', () => exportBackup(false, status, true));
+  // Build both files right away, so a single tap can open the share sheet (iOS needs a direct tap).
+  const files = {};
+  const ready = (key, btn) => buildBackup(key === 'buddy').then((f) => { files[key] = f; qs(btn).disabled = false; })
+    .catch((err) => (status.textContent = err.message));
+  ready('full', '#exp');
+  ready('buddy', '#expBuddy');
+  qs('#exp').addEventListener('click', () => shareFile(files.full, true));
+  qs('#expBuddy').addEventListener('click', () => shareFile(files.buddy, false));
   qs('#fillBuddy')?.addEventListener('click', async () => {
     if (!confirm(`Bei ${noBuddy} Tauchgängen ohne Buddy „${settings.buddy}“ eintragen?`)) return;
     for (const d of allDives.filter((x) => !x.buddy)) await db.put('dives', { ...d, buddy: settings.buddy });
     toast('Eingetragen');
     setupView();
   });
-  qs('#expAll').addEventListener('click', () => exportBackup(true, status));
   qs('#imp').addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    if (!confirm('Backup einlesen? Vorhandene Einträge bleiben erhalten, gleiche Einträge werden überschrieben.')) return;
+    if (!confirm('Datei einlesen? Vorhandene Einträge bleiben erhalten.')) return;
     try {
       await importBackup(file, status);
       toast('Backup geladen');
@@ -1223,109 +1150,93 @@ async function setupView() {
   });
 }
 
-const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/heic': 'heic', 'video/mp4': 'mp4', 'video/quicktime': 'mov' };
-const extFor = (m) => EXT[m.mime] || (m.name?.split('.').pop() || 'bin').toLowerCase();
+// ---------- backup ----------
+// Format 3: one JSON file. Brevet photos are embedded as data URLs; dive photos and videos are not part of the app.
+const blobToDataUrl = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+const dataUrlToBlob = async (u) => (u ? (await fetch(u)).blob() : null);
 
-async function exportBackup(withVideos, status, forBuddy = false) {
-  status.textContent = 'Sammle Daten …';
-  let [dives, sites, media, settings, certs] = await Promise.all(['dives', 'sites', 'media', 'settings', 'certs'].map(db.all));
+async function buildBackup(forBuddy) {
+  let [dives, sites, settings, certs] = await Promise.all(['dives', 'sites', 'settings', 'certs'].map(db.all));
   const owner = settings.find((x) => x.key === 'owner')?.value || '';
-  if (forBuddy && !owner) {
-    status.textContent = 'Trag oben zuerst deinen Namen ein und speichere, dann weiß dein Buddy, von wem die Tauchgänge kommen.';
-    return;
-  }
-  if (forBuddy) {
-    // Only dives, their sites and photos. The receiver sees the sender as buddy.
-    dives = dives.map((d) => ({ ...d, buddy: owner || d.buddy }));
-    settings = [];
-    certs = [];
-  }
-  const included = media.filter((m) => withVideos || m.type !== 'video');
-  const meta = included.map(({ blob, thumb, ...m }) => ({ ...m, file: `media/${m.id}.${extFor(m)}`, thumbFile: thumb ? `thumbs/${m.id}.jpg` : null }));
-  const certMeta = certs.map(({ front, back, ...c }) => ({ ...c, frontFile: front ? `certs/${c.id}-front.jpg` : null, backFile: back ? `certs/${c.id}-back.jpg` : null }));
-  const data = { app: 'divelog', format: 2, kind: forBuddy ? 'buddy' : 'backup', from: owner, version: VERSION, exportedAt: new Date().toISOString(), dives: dives.map(({ cover, ...d }) => d), sites, settings, media: meta, certs: certMeta };
-  const files = [{ name: 'divelog.json', data: JSON.stringify(data, null, 1) }];
-  included.forEach((m, i) => {
-    files.push({ name: meta[i].file, data: m.blob });
-    if (m.thumb) files.push({ name: meta[i].thumbFile, data: m.thumb });
-  });
-  certs.forEach((c, i) => {
-    if (c.front) files.push({ name: certMeta[i].frontFile, data: c.front });
-    if (c.back) files.push({ name: certMeta[i].backFile, data: c.back });
-  });
-  const zip = await createZip(files, (i, n) => (status.textContent = `Packe ${i} von ${n} …`));
-  const name = forBuddy ? `schildi-tauchgaenge-${(owner || 'buddy').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${today()}.zip` : `schildi-backup-${today()}${withVideos ? '-komplett' : ''}.zip`;
-  const file = new File([zip], name, { type: 'application/zip' });
-  status.innerHTML = `Fertig: ${(zip.size / 1024 / 1024).toFixed(1)} MB <button class="btn small primary" id="save">${forBuddy ? 'Senden' : 'Sichern'}</button>`;
-  // Sharing needs a fresh tap on iOS, so the user taps once more.
-  qs('#save').addEventListener('click', async () => {
-    if (navigator.canShare?.({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file], title: name });
-        if (!forBuddy) localStorage.setItem('lastBackup', Date.now());
-      } catch {}
-    } else {
-      if (!forBuddy) localStorage.setItem('lastBackup', Date.now());
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(file);
-      a.download = name;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  if (forBuddy && !owner) throw new Error('Trag oben zuerst deinen Namen ein und speichere, dann weiß dein Buddy, von wem die Tauchgänge kommen.');
+  dives = dives.map(({ cover, ...d }) => (forBuddy ? { ...d, buddy: owner } : d));
+  const certData = forBuddy ? [] : await Promise.all(certs.map(async ({ front, back, ...c }) => ({
+    ...c, front: front ? await blobToDataUrl(front) : null, back: back ? await blobToDataUrl(back) : null,
+  })));
+  const data = { app: 'divelog', format: 3, kind: forBuddy ? 'buddy' : 'backup', from: owner, version: VERSION,
+    exportedAt: new Date().toISOString(), dives, sites, settings: forBuddy ? [] : settings, certs: certData };
+  const slug = (owner || 'buddy').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const name = forBuddy ? `schildi-tauchgaenge-von-${slug}-${today()}.json` : `schildi-backup-${today()}.json`;
+  const text = JSON.stringify(data);
+  let file = new File([text], name, { type: 'application/json' });
+  if (navigator.canShare && !navigator.canShare({ files: [file] })) file = new File([text], name, { type: 'text/plain' });
+  return file;
+}
+
+async function shareFile(file, isBackup) {
+  if (!file) return;
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+      toast('Teilen hat nicht geklappt');
+      return;
     }
-  });
+  } else {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file);
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }
+  if (isBackup) {
+    localStorage.setItem('lastBackup', Date.now());
+    toast('Backup gespeichert');
+  }
+}
+
+async function readBackupFile(file) {
+  const head = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+  if (head[0] === 0x50 && head[1] === 0x4b) {
+    // Older ZIP backups (v0.1 to v0.12): read the JSON and brevet photos, skip dive media.
+    const entries = await readZip(file);
+    const jsonBlob = entries.get('divelog.json');
+    if (!jsonBlob) throw new Error('divelog.json fehlt im Backup');
+    const data = JSON.parse(await jsonBlob.text());
+    const img = async (n) => (n && entries.get(n) ? blobToDataUrl(new Blob([entries.get(n)], { type: 'image/jpeg' })) : null);
+    data.certs = await Promise.all((data.certs || []).map(async ({ frontFile, backFile, ...c }) => ({ ...c, front: await img(frontFile), back: await img(backFile) })));
+    return data;
+  }
+  try {
+    return JSON.parse(await file.text());
+  } catch {
+    throw new Error('Diese Datei ist kein Schildi-Backup');
+  }
 }
 
 async function importBackup(file, status) {
-  status.textContent = 'Lese Backup …';
-  const entries = await readZip(file);
-  const jsonBlob = entries.get('divelog.json');
-  if (!jsonBlob) throw new Error('divelog.json fehlt im Backup');
-  const data = JSON.parse(await jsonBlob.text());
-  if (data.app !== 'divelog') throw new Error('Kein Dive-Log-Backup');
-  const img = (name) => (name && entries.get(name) ? new Blob([entries.get(name)], { type: 'image/jpeg' }) : null);
-  if (data.kind === 'buddy') return importFromBuddy(data, entries, img, status);
-  for (const s of data.sites || []) await db.put('sites', s);
-  for (const s of data.settings || []) await db.put('settings', s);
-  for (const c of data.certs || []) {
-    const { frontFile, backFile, ...rest } = c;
-    await db.put('certs', { ...rest, front: img(frontFile), back: img(backFile) });
-  }
-  const covers = {};
-  let i = 0;
-  for (const m of data.media || []) {
-    status.textContent = `Medien ${++i} von ${data.media.length} …`;
-    const blob = entries.get(m.file);
-    if (!blob) continue;
-    const thumb = img(m.thumbFile);
-    const { file: _f, thumbFile: _t, ...rest } = m;
-    await db.put('media', { ...rest, blob: new Blob([blob], { type: m.mime }), thumb });
-    if (thumb && !covers[m.diveId]) covers[m.diveId] = thumb;
-  }
-  for (const d of data.dives || []) {
-    const existing = await db.get('dives', d.id);
-    await db.put('dives', { ...d, cover: existing?.cover || covers[d.id] || null });
-  }
+  status.textContent = 'Lese Datei …';
+  const data = await readBackupFile(file);
+  if (data.app !== 'divelog') throw new Error('Diese Datei ist kein Schildi-Backup');
+  if (data.kind === 'buddy') return importFromBuddy(data, status);
+  for (const x of data.sites || []) await db.put('sites', x);
+  for (const x of data.settings || []) await db.put('settings', x);
+  for (const c of data.certs || []) await db.put('certs', { ...c, front: await dataUrlToBlob(c.front), back: await dataUrlToBlob(c.back) });
+  for (const d of data.dives || []) await db.put('dives', d);
   await askPersist();
-  status.textContent = `${(data.dives || []).length} Tauchgänge, ${(data.media || []).length} Medien, ${(data.certs || []).length} Brevets geladen`;
+  status.textContent = `${(data.dives || []).length} Tauchgänge und ${(data.certs || []).length} Brevets geladen`;
 }
 
 // Buddy share: add only what is missing, never touch settings or certs.
-async function importFromBuddy(data, entries, img, status) {
+async function importFromBuddy(data, status) {
   const have = new Set((await db.all('dives')).map((d) => d.id));
   const haveSites = new Set((await db.all('sites')).map((x) => x.id));
   const fresh = (data.dives || []).filter((d) => !have.has(d.id));
-  const ids = new Set(fresh.map((d) => d.id));
   for (const site of data.sites || []) if (!haveSites.has(site.id)) await db.put('sites', site);
-  const covers = {};
-  for (const m of (data.media || []).filter((x) => ids.has(x.diveId))) {
-    const blob = entries.get(m.file);
-    if (!blob) continue;
-    const thumb = img(m.thumbFile);
-    const { file: _f, thumbFile: _t, ...rest } = m;
-    await db.put('media', { ...rest, blob: new Blob([blob], { type: m.mime }), thumb });
-    if (thumb && !covers[m.diveId]) covers[m.diveId] = thumb;
-  }
-  for (const d of fresh) await db.put('dives', { ...d, cover: covers[d.id] || null });
+  for (const d of fresh) await db.put('dives', d);
   // The sender becomes the default buddy here, unless one was chosen by hand.
   if (data.from && (await db.getSetting('buddyAuto', false))) {
     await db.setSetting('buddy', data.from);
