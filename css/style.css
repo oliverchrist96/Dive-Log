@@ -254,3 +254,5 @@ nav.tabs a.on svg { color: var(--blue); }
 
 /* update banner */
 .update-bar { position: fixed; left: 12px; right: 12px; top: calc(env(safe-area-inset-top) + 8px); z-index: 3000; background: var(--blue); color: #fff; border: 0; border-radius: 14px; padding: 13px 16px; font: inherit; font-size: 14px; font-weight: 500; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+.pluscode { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.codes { margin-bottom: 4px; }

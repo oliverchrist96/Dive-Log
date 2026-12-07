@@ -1,7 +1,8 @@
 import * as db from './db.js';
 import { createZip, readZip } from './zip.js';
+import * as plus from './pluscode.js';
 
-const VERSION = '0.4.0';
+const VERSION = '0.5.0';
 const $app = document.getElementById('app');
 const RED_SEA = [26.5, 34.5];
 
@@ -132,6 +133,11 @@ async function gearProfiles() {
 }
 const W3W_RE = /^[\p{L}]+\.[\p{L}]+\.[\p{L}]+$/u;
 const normW3w = (v) => (v || '').trim().replace(/^\/+/, '').replace(/\s+/g, '').toLowerCase();
+const plusLink = (lat, lng) => {
+  if (lat == null) return '';
+  const c = plus.encode(lat, lng);
+  return `<a class="link pluscode" href="https://plus.codes/${encodeURIComponent(c)}">${c}</a>`;
+};
 const w3wLink = (w) => (w ? `<a class="link w3w" href="https://what3words.com/${encodeURIComponent(w)}">///${esc(w)}</a>` : '');
 
 // ---------- router ----------
@@ -325,7 +331,7 @@ async function diveView(id) {
 
     ${dive.sightings?.length && on('sightings') ? `<p class="label">Sichtungen</p><p class="chips">${dive.sightings.map((s) => `<span>${esc(s)}</span>`).join('')}</p>` : ''}
     ${dive.notes && on('notes') ? `<p class="label">Notizen</p><p class="notes card">${esc(dive.notes)}</p>` : ''}
-    ${site?.lat != null || site?.w3w ? `<p class="label">Tauchplatz</p>${site.lat != null ? '<div class="minimap" id="mini"></div>' : ''}${site.w3w ? `<p class="small">${w3wLink(site.w3w)}</p>` : ''}<a class="link" href="#/site/${site.id}">Alle Tauchgänge an diesem Platz ${icon('chev')}</a>` : ''}
+    ${site?.lat != null || site?.w3w ? `<p class="label">Tauchplatz</p>${site.lat != null ? '<div class="minimap" id="mini"></div>' : ''}<p class="small">${site.lat != null ? plusLink(site.lat, site.lng) : ''}${site.lat != null && site.w3w ? ' · ' : ''}${site.w3w ? w3wLink(site.w3w) : ''}</p><a class="link" href="#/site/${site.id}">Alle Tauchgänge an diesem Platz ${icon('chev')}</a>` : ''}
     <p class="danger-zone"><button class="btn ghost danger" id="del">Tauchgang löschen</button></p>
   `;
 
@@ -728,7 +734,7 @@ async function siteView(id) {
     <p class="eyebrow">${esc(site.area || 'Tauchplatz')}</p>
     <h1 class="page tight">${esc(site.name)}</h1>
     ${site.lat != null ? `<p class="sub"><a class="link" href="https://maps.apple.com/?ll=${site.lat},${site.lng}&q=${encodeURIComponent(site.name)}">${site.lat.toFixed(4)}, ${site.lng.toFixed(4)} · In Karten öffnen</a></p><div class="minimap" id="mini"></div>` : '<p class="sub">Noch keine Position gesetzt.</p>'}
-    ${site.w3w ? `<p class="sub">what3words: ${w3wLink(site.w3w)}</p>` : ''}
+    ${site.lat != null || site.w3w ? `<dl class="kv card codes">${site.lat != null ? `<dt>Plus Code</dt><dd>${plusLink(site.lat, site.lng)}</dd>` : ''}${site.w3w ? `<dt>what3words</dt><dd>${w3wLink(site.w3w)}</dd>` : ''}</dl>` : ''}
     <div class="stats4 two"><div><b>${dives.length}</b><span>Tauchgänge</span></div><div><b>${deepest ? fmt(deepest, '') : '–'}</b><span>m tiefster</span></div></div>
     ${site.notes ? `<p class="label">Notizen</p><p class="notes card">${esc(site.notes)}</p>` : ''}
     <p class="label">Tauchgänge</p>
@@ -762,6 +768,8 @@ async function siteForm(id) {
       <p class="label">Position</p>
       <div class="minimap pick" id="pickMap"></div>
       <p class="small muted"><button type="button" class="btn small" id="gps">${icon('gps')} Mein Standort</button> Auf die Karte tippen oder den Pin ziehen <span id="info"></span></p>
+      <div class="group"><label><span>Plus Code</span><input name="plus" id="plus" value="${site.lat != null ? plus.encode(site.lat, site.lng) : ''}" placeholder="z. B. 7GRMXWR3+6C" autocapitalize="characters" autocorrect="off" spellcheck="false"></label>
+      <p class="small muted">Wird aus dem Pin berechnet, auch offline. Du kannst auch einen Plus Code eingeben, dann springt der Pin dorthin.</p></div>
       <div class="group"><label><span>Notizen</span><textarea name="notes" rows="3" placeholder="Einstieg, Riff, Besonderheiten">${esc(site.notes)}</textarea></label></div>
       <button class="btn primary block" type="submit">Speichern</button>
     </form>`;
@@ -774,7 +782,17 @@ async function siteForm(id) {
     if (marker) marker.setLatLng(ll);
     else marker = L.marker(ll, { icon: pin(null, true), draggable: true }).addTo(map).on('dragend', (e) => set(e.target.getLatLng()));
     qs('#info').textContent = `· ${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}`;
+    if (!fromPlus) qs('#plus').value = plus.encode(ll.lat, ll.lng);
   };
+  let fromPlus = false;
+  qs('#plus').addEventListener('input', (e) => {
+    const p = plus.decode(e.target.value);
+    if (!p) return;
+    fromPlus = true;
+    set(p);
+    fromPlus = false;
+    map.setView(p, 15);
+  });
   if (ll) set(ll);
   map.on('click', (e) => set(e.latlng));
   qs('#gps').addEventListener('click', async () => {
