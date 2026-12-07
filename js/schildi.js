@@ -2,6 +2,10 @@
 // and presents the patch notes once after an update.
 
 export const CHANGELOG = [
+  { v: '0.19.0', notes: [
+    'Tauchgänge bewertest du jetzt mit Schildkrötenpanzern statt mit Sternen. Fünf Panzer heißt Traumtauchgang!',
+    'Die Temperaturregler sind kompakter, du musst nicht mehr scrollen.',
+  ] },
   { v: '0.18.0', notes: [
     'Ich frage jetzt auch nach deiner Ausrüstung: Anzug und Dicke, Kopfhaube und Co., Blei und ob es gepasst hat, Flasche und Gas.',
     'Auf der Basis siehst du, wie warm Luft und Wasser gerade bei dir sind.',

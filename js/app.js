@@ -3,9 +3,9 @@ import { readZip } from './zip.js';
 import * as plus from './pluscode.js';
 import { BUDDY_CHECK, TOPICS, DISCLAIMER, BUDDY_IC, GEAR_IC, GEAR_UNIT, GEAR_BASIC, GEAR_UNIT_SVG, GEAR_BASIC_SVG } from './knowledge.js';
 import { startSchildi } from './schildi.js';
-import { diveWizard, ENTRY_TYPES, WCHECK, TANK_MAT } from './wizard.js';
+import { diveWizard, ENTRY_TYPES, WCHECK, TANK_MAT, SHELL, shells } from './wizard.js';
 
-const VERSION = '0.18.0';
+const VERSION = '0.19.0';
 const $app = document.getElementById('app');
 const RED_SEA = [26.5, 34.5];
 
@@ -356,7 +356,7 @@ async function diveView(id) {
   const site = dive.siteId ? await db.get('sites', dive.siteId) : null;
   const used = dive.startBar && dive.endBar ? dive.startBar - dive.endBar : null;
   const row = (k, v) => (v === null || v === undefined || v === '' ? '' : `<dt>${k}</dt><dd>${v}</dd>`);
-  const stars = dive.rating ? '★'.repeat(dive.rating) + '<span class="off">' + '★'.repeat(5 - dive.rating) + '</span>' : '';
+  const stars = shells(dive.rating);
   const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
   const on = await fieldVisibility();
   const tiles = [
@@ -568,7 +568,7 @@ async function diveForm(id) {
     rows2([on('buddy') && field('buddy', 'Buddy', d.buddy), on('center') && field('center', 'Tauchbasis', d.center)]),
     on('training') && field('training', 'Kurs', d.training, 'placeholder="z. B. Advanced Open Water · TG 3"'),
     on('sightings') && field('sightings', 'Sichtungen, mit Komma getrennt', (d.sightings || []).join(', '), 'placeholder="Napoleon, Schildkröte, Delfine"'),
-    on('rating') && `<label><span>Bewertung</span><div class="rating" id="rating">${[1, 2, 3, 4, 5].map((r) => `<button type="button" data-r="${r}" class="${r <= (d.rating || 0) ? 'on' : ''}">★</button>`).join('')}</div></label>`,
+    on('rating') && `<label><span>Bewertung</span><div class="rating" id="rating">${[1, 2, 3, 4, 5].map((r) => `<button type="button" data-r="${r}" class="${r <= (d.rating || 0) ? 'on' : ''}" aria-label="${r}">${SHELL}</button>`).join('')}</div></label>`,
     on('notes') && `<label><span>Notizen</span><textarea name="notes" rows="4">${esc(d.notes)}</textarea></label>`,
   ].filter(Boolean).join('');
 

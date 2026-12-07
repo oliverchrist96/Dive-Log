@@ -10,6 +10,9 @@ const EXTRAS = ['Kopfhaube', 'Handschuhe', 'Füßlinge', 'Eisweste', 'Lampe', 'C
 export const WCHECK = [['wenig', 'Zu wenig'], ['ok', 'Genau richtig'], ['viel', 'Zu viel']];
 export const TANK_MAT = [['alu', 'Alu'], ['stahl', 'Stahl']];
 const TANK_L = [10, 11, 12, 15, 18];
+// Turtle shell seen from above, used instead of stars for the rating.
+export const SHELL = '<svg class="shell" viewBox="0 0 40 44" aria-hidden="true"><path fill="currentColor" d="M20 2c10 0 17 8 17 20s-7 20-17 20S3 34 3 22 10 2 20 2z"/><path fill="none" stroke="#000" stroke-opacity=".35" stroke-width="1.8" stroke-linejoin="round" d="M20 12l7 5v9l-7 5-7-5v-9zM20 12V3M27 17l9-4M27 26l9 4M20 31v10M13 26l-9 4M13 17l-9-4"/></svg>';
+export const shells = (n) => (n ? `<span class="shells">${[1, 2, 3, 4, 5].map((r) => `<i class="${r <= n ? 'on' : ''}">${SHELL}</i>`).join('')}</span>` : '');
 export const ENTRY_TYPES = [['boot', 'Tauchboot'], ['zodiac', 'Schlauchboot'], ['ufer', 'Ufer / Strand'], ['steg', 'Steg']];
 const ENTRY_ART = {
   boot: '<path d="M8 40h64l-8 14H18z"/><path d="M24 40V28h22l8 12"/><path d="M30 28v-6h8"/><path d="M4 60c6 0 6-3 12-3s6 3 12 3 6-3 12-3 6 3 12-3 6 3 12 3 6-3 12-3"/>',
@@ -480,7 +483,7 @@ export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, s
     },
     on('rating') && {
       key: 'rating', q: 'Und? Wie war der Tauchgang?',
-      render: () => `<div class="wz-stars" id="wStars">${[1, 2, 3, 4, 5].map((r) => `<button data-r="${r}" class="${r <= d.rating ? 'on' : ''}">★</button>`).join('')}</div>
+      render: () => `<div class="wz-stars" id="wStars">${[1, 2, 3, 4, 5].map((r) => `<button data-r="${r}" class="${r <= d.rating ? 'on' : ''}" aria-label="${r}">${SHELL}</button>`).join('')}</div>
         <p class="wz-mood" id="wMood"></p>`,
       bind: (el) => {
         const moods = ['', 'Naja, kommt vor.', 'Ganz okay.', 'Schöner Tauchgang!', 'Richtig gut!', 'Wow, Traumtauchgang!'];
@@ -492,7 +495,7 @@ export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, s
         paint();
       },
       skip: () => (d.rating = 0),
-      sum: () => (d.rating ? '★'.repeat(d.rating) : ''),
+      sum: () => shells(d.rating),
       label: 'Bewertung',
     },
     on('notes') && {
@@ -655,12 +658,11 @@ const QMAX = 90; // minutes on the quarter wheel
 
 function thermoHtml(k, label, ic, R) {
   const ticks = [];
-  for (let t = Math.ceil(R[0] / 5) * 5; t <= R[1]; t += 5) ticks.push(`<span style="bottom:${((t - R[0]) / (R[1] - R[0])) * 100}%">${t}°</span>`);
+  for (let t = Math.ceil(R[0] / 10) * 10; t <= R[1]; t += 10) ticks.push(`<span style="bottom:${((t - R[0]) / (R[1] - R[0])) * 100}%">${t}°</span>`);
   return `<div class="wz-thermo ${k}" data-thermo="${k}">
     <div class="head"><svg viewBox="0 0 24 24" class="ic">${ic}</svg><span>${label}</span></div>
-    <b class="tval"></b>
+    <div class="steps"><button class="step" data-d="-${k === 'air' ? 1 : 0.5}">−</button><b class="tval"></b><button class="step" data-d="${k === 'air' ? 1 : 0.5}">+</button></div>
     <div class="body"><div class="ticks">${ticks.join('')}</div><div class="track"><i class="fill"></i><i class="thumb"></i></div></div>
-    <div class="steps"><button class="step" data-d="-${k === 'air' ? 1 : 0.5}">−</button><button class="step" data-d="${k === 'air' ? 1 : 0.5}">+</button></div>
   </div>`;
 }
 function setThermo(el, k, v, R) {
