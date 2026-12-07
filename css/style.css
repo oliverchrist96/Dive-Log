@@ -384,7 +384,7 @@ button.link { background: none; border: 0; padding: 0; font: inherit; cursor: po
 .wz-depth .diver { position: absolute; left: 50%; width: 70px; transform: translate(-50%, -50%); pointer-events: none; filter: drop-shadow(0 4px 8px #0008); }
 .wz-depth .diver .logo { width: 70px; height: 49px; display: block; }
 /* duration dial + temperature knob */
-.wz-dial, .wz-knob { position: relative; width: min(72vw, 280px); aspect-ratio: 1; margin: 0 auto; touch-action: none; cursor: grab; }
+.wz-dial, .wz-knob { position: relative; width: min(66vw, 250px); aspect-ratio: 1; margin: 0 auto; touch-action: none; cursor: grab; }
 .wz-dial svg, .wz-knob svg { width: 100%; height: 100%; display: block; }
 .wz-dial .track, .wz-knob .track { fill: none; stroke: #1f1f23; stroke-width: 14; stroke-linecap: round; }
 .wz-dial .arc, .wz-knob .arc { fill: none; stroke: var(--blue); stroke-width: 14; stroke-linecap: round; }
@@ -422,3 +422,34 @@ button.link { background: none; border: 0; padding: 0; font: inherit; cursor: po
 .wz-range::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; border-radius: 50%; background: #fff; border: 4px solid var(--blue); box-shadow: 0 2px 8px #0008; }
 .wz-range::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 4px solid var(--blue); }
 .wz-list button[hidden] { display: none; }
+/* weather note */
+.wz-weather { font-size: 13px; line-height: 1.4; padding: 10px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); color: #c7c7cc; margin-bottom: 14px; }
+.wz-weather.ok { border-color: #1c4532; background: #0e2c20; color: #d6f0e1; }
+.wz-weather.loading { color: var(--muted); }
+.wz-weather small { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; }
+.wz-air { display: block; margin-top: 18px; }
+.wz-air span b { float: right; color: var(--fg); }
+.wz-chips.big { flex-direction: column; }
+.wz-chips.big button { padding: 16px; font-size: 17px; border-radius: 14px; }
+/* current */
+.wz-flow { position: relative; height: 170px; border-radius: 16px; overflow: hidden; background: linear-gradient(#17606a, #0a3442); }
+.wz-flow i { position: absolute; left: -30%; height: 2px; border-radius: 2px; background: #bff0f0; opacity: 0; animation: wz-stream var(--spd, 2s) linear infinite; }
+.wz-flow[data-level="1"] { --spd: 2.6s; }
+.wz-flow[data-level="2"] { --spd: 1.4s; }
+.wz-flow[data-level="3"] { --spd: .7s; }
+.wz-flow[data-level="1"] i:nth-child(-n+5), .wz-flow[data-level="2"] i:nth-child(-n+10), .wz-flow[data-level="3"] i { opacity: .55; }
+.wz-flow[data-level="3"] i { height: 3px; }
+@keyframes wz-stream { to { transform: translateX(560px); } }
+.wz-flow-turtle { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); transition: transform .4s; }
+.wz-flow-turtle .logo { width: 84px; height: 59px; display: block; animation: schildi-bob 2.4s ease-in-out infinite; }
+.wz-flow[data-level="1"] .wz-flow-turtle { transform: translate(-40%, -50%) rotate(-3deg); }
+.wz-flow[data-level="2"] .wz-flow-turtle { transform: translate(-20%, -50%) rotate(-7deg); }
+.wz-flow[data-level="3"] .wz-flow-turtle { transform: translate(10%, -50%) rotate(-14deg); }
+.wz-track { position: relative; height: 56px; margin: 18px 22px 0; touch-action: none; cursor: ew-resize; }
+.wz-track .rail { position: absolute; left: 0; right: 0; top: 50%; height: 8px; margin-top: -4px; border-radius: 4px; background: linear-gradient(90deg, #2a2a2e, var(--blue)); }
+.wz-track .knob { position: absolute; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: 0 3px 10px #000a; transition: left .15s; pointer-events: none; }
+.wz-track .knob .logo { width: 40px; height: 28px; }
+.wz-stops { position: relative; height: 34px; margin: 2px 22px 0; }
+.wz-stops button { position: absolute; top: 0; transform: translateX(-50%); background: none; border: 0; color: var(--muted); font: inherit; font-size: 14px; padding: 6px 4px; cursor: pointer; }
+.wz-stops button:nth-child(1) { left: 0; } .wz-stops button:nth-child(2) { left: 33.33%; } .wz-stops button:nth-child(3) { left: 66.67%; } .wz-stops button:nth-child(4) { left: 100%; }
+.wz-stops button.on { color: var(--fg); font-weight: 600; }

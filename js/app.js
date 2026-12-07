@@ -5,7 +5,7 @@ import { BUDDY_CHECK, TOPICS, DISCLAIMER, BUDDY_IC, GEAR_IC, GEAR_UNIT, GEAR_BAS
 import { startSchildi } from './schildi.js';
 import { diveWizard } from './wizard.js';
 
-const VERSION = '0.14.0';
+const VERSION = '0.15.0';
 const $app = document.getElementById('app');
 const RED_SEA = [26.5, 34.5];
 

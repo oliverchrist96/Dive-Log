@@ -2,6 +2,10 @@
 // and presents the patch notes once after an update.
 
 export const CHANGELOG = [
+  { v: '0.15.0', notes: [
+    'Strömung stellst du jetzt mit mir ein: einfach nach rechts schieben.',
+    'Wenn du online bist, schau ich für Wasser und Luft im Wetter nach.',
+  ] },
   { v: '0.14.0', notes: [
     'Beim Loggen frage ich dich jetzt Schritt für Schritt, wie dein Tauchgang war.',
     'Tiefe, Dauer und Temperatur stellst du mit Reglern ein. Alles kannst du überspringen.',
