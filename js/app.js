@@ -1,7 +1,7 @@
 import * as db from './db.js';
 import { createZip, readZip } from './zip.js';
 
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const $app = document.getElementById('app');
 const RED_SEA = [26.5, 34.5];
 
@@ -207,10 +207,10 @@ async function homeView() {
 }
 
 // ---------- log ----------
-const diveRow = (d, s) => `<li data-text="${esc([s?.name, s?.area, d.buddy, d.notes, ...(d.sightings || [])].join(' ').toLowerCase())}"><a href="#/dive/${d.id}">
+const diveRow = (d, s) => `<li data-text="${esc([s?.name, s?.area, d.title, d.center, d.buddy, d.notes, ...(d.sightings || [])].join(' ').toLowerCase())}"><a href="#/dive/${d.id}">
   ${d.cover ? `<img class="cover" src="${blobUrl(d.cover)}" alt="">` : `<span class="cover none">${icon('wave')}</span>`}
   <span class="main"><span class="t">${esc(s?.name || 'Unbekannter Platz')}</span>
-  <span class="s">${fmtDate(d.date)} · ${fmt(d.maxDepth, 'm')} · ${fmt(d.duration, 'min', 0)}</span></span>
+  <span class="s">${fmtDate(d.date)} · ${fmt(d.maxDepth, 'm')} · ${fmt(d.duration, 'min', 0)}${d.title ? ' · ' + esc(d.title) : ''}</span></span>
   <span class="no">#${d.no ?? ''}</span></a></li>`;
 
 async function logView() {
@@ -248,7 +248,7 @@ async function diveView(id) {
   $app.innerHTML = `
     ${header('', { back: ['#/log', 'Logbuch'], action: `<a class="btn small" href="#/dive/${id}/edit">Bearbeiten</a>` })}
     ${dive.cover ? `<div class="dive-hero" style="background-image:url(${blobUrl(dive.cover)})"></div>` : ''}
-    <p class="eyebrow">Tauchgang #${dive.no ?? ''}</p>
+    <p class="eyebrow">Tauchgang #${dive.no ?? ''}${dive.title ? ' · ' + esc(dive.title) : ''}</p>
     <h1 class="page tight">${esc(site?.name || 'Unbekannter Platz')}</h1>
     <p class="sub">${fmtDate(dive.date, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}${dive.time ? ', ' + esc(dive.time) + ' Uhr' : ''}${site?.area ? ' · ' + esc(site.area) : ''}</p>
     ${stars ? `<p class="stars">${stars}</p>` : ''}
@@ -274,6 +274,9 @@ async function diveView(id) {
     <p class="label">Details</p>
     <dl class="kv card">
       ${row('Buddy', esc(dive.buddy))}
+      ${row('Tauchbasis', esc(dive.center))}
+      ${row('Kurs', esc(dive.training))}
+      ${row('Lufttemperatur', dive.airTemp != null ? fmt(dive.airTemp, '°C', 0) : '')}
       ${row('Einstieg', esc(cap(dive.entry)))}
       ${row('Strömung', esc(cap(dive.current)))}
       ${row('Flasche', [dive.startBar && dive.startBar + ' bar', dive.endBar && dive.endBar + ' bar'].filter(Boolean).join(' → ') + (used ? ` <span class="muted">(${used} bar)</span>` : ''))}
@@ -489,6 +492,7 @@ async function diveForm(id) {
       time: nowTime(),
       siteId: last?.siteId || '',
       buddy: S.buddy ?? last?.buddy ?? '',
+      center: last?.center || '',
       entry: last?.entry || 'boot',
       suit: S.suit ?? last?.suit ?? '',
       weight: S.weight ?? last?.weight ?? null,
@@ -529,7 +533,8 @@ async function diveForm(id) {
 
       <p class="label">Erlebnis</p>
       <div class="group">
-        ${field('buddy', 'Buddy', d.buddy)}
+        ${field('title', 'Titel (optional)', d.title, 'placeholder="z. B. Bootstour Vormittag"')}
+        <div class="row2">${field('buddy', 'Buddy', d.buddy)}${field('center', 'Tauchbasis', d.center)}</div>
         ${field('sightings', 'Sichtungen, mit Komma getrennt', (d.sightings || []).join(', '), 'placeholder="Napoleon, Schildkröte, Delfine"')}
         <label><span>Bewertung</span><div class="rating" id="rating">${[1, 2, 3, 4, 5].map((r) => `<button type="button" data-r="${r}" class="${r <= (d.rating || 0) ? 'on' : ''}">★</button>`).join('')}</div></label>
         <label><span>Notizen</span><textarea name="notes" rows="4">${esc(d.notes)}</textarea></label>
@@ -605,6 +610,8 @@ async function diveForm(id) {
       sightings: fd.sightings.split(',').map((s) => s.trim()).filter(Boolean),
       rating,
       notes: fd.notes.trim(),
+      title: fd.title.trim(),
+      center: fd.center.trim(),
       suit: fd.suit.trim(),
       weight: num(fd.weight),
       tank: num(fd.tank),
