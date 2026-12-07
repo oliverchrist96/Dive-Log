@@ -528,3 +528,21 @@ button.link { background: none; border: 0; padding: 0; font: inherit; cursor: po
 #wTime::before { width: 84px; margin-left: -42px; }
 .wz-weather button { margin: 10px 0 2px; display: flex; }
 .wz-weather button:disabled { background: var(--navy-2); color: #fff; border-color: var(--navy-2); }
+/* v0.18: controls sit at the bottom, close to the thumb */
+.wz { min-height: calc(100dvh - var(--nav-h) - env(safe-area-inset-bottom) - env(safe-area-inset-top) - 10px); }
+.wz-body { display: flex; flex-direction: column; justify-content: flex-end; }
+.wz-body > * { flex: none; }
+.wz-big { font-size: 44px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.wz-big small { font-size: 18px; color: var(--muted); font-weight: 500; }
+.wz-col .wz-sub { margin-top: 0; }
+.here-wx { margin: 14px 0 0; padding: 14px 16px; }
+.here-wx .wx-vals { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.here-wx .wx-vals > div { border-radius: 12px; padding: 10px 12px; }
+.here-wx .air { background: linear-gradient(160deg, #3a2f16, #221c10); }
+.here-wx .water { background: linear-gradient(160deg, #0f3f4f, #0a2731); }
+.here-wx span { display: block; font-size: 12px; color: var(--muted); }
+.here-wx b { font-size: 26px; }
+.here-wx .wx-foot { margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+.here-wx .wx-foot a { color: var(--accent); }
+.here-wx .wx-msg { margin: 0 0 10px; font-size: 14px; color: #c7c7cc; }
+.here-wx.muted .wx-msg:last-child { margin: 0; }

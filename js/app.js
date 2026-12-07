@@ -3,9 +3,9 @@ import { readZip } from './zip.js';
 import * as plus from './pluscode.js';
 import { BUDDY_CHECK, TOPICS, DISCLAIMER, BUDDY_IC, GEAR_IC, GEAR_UNIT, GEAR_BASIC, GEAR_UNIT_SVG, GEAR_BASIC_SVG } from './knowledge.js';
 import { startSchildi } from './schildi.js';
-import { diveWizard, ENTRY_TYPES } from './wizard.js';
+import { diveWizard, ENTRY_TYPES, WCHECK, TANK_MAT } from './wizard.js';
 
-const VERSION = '0.17.0';
+const VERSION = '0.18.0';
 const $app = document.getElementById('app');
 const RED_SEA = [26.5, 34.5];
 
@@ -203,6 +203,66 @@ async function route() {
 window.addEventListener('hashchange', route);
 
 // ---------- home ----------
+// Weather where you are right now: air and sea temperature from Open-Meteo. Only online, only after you allowed it.
+async function hereWeather(box, sites) {
+  if (!box) return;
+  const show = (html, cls = '') => { box.className = `card here-wx ${cls}`; box.innerHTML = html; };
+  const cached = JSON.parse(localStorage.hereWx || 'null');
+  const paint = (w) => {
+    const near = sites.filter((s) => s.lat != null).map((s) => ({ s, km: distKm(w.lat, w.lng, s.lat, s.lng) })).sort((a, b) => a.km - b.km)[0];
+    const where = near && near.km < 25 ? `bei ${esc(near.s.name)}` : 'an deinem Ort';
+    const age = Math.round((Date.now() - w.at) / 6e4);
+    show(`<div class="wx-vals">
+        <div class="air"><span>Luft</span><b>${w.air != null ? fmt(w.air, '°C', 0) : '–'}</b></div>
+        <div class="water"><span>Wasser</span><b>${w.water != null ? fmt(w.water, '°C') : '–'}</b></div>
+      </div>
+      <p class="wx-foot">Gerade ${where}${age > 20 ? ` · vor ${age < 120 ? age + ' min' : Math.round(age / 60) + ' h'}` : ''}${w.water == null ? ' · kein Meer in der Nähe' : ''} · <a href="#" id="wxRe">aktualisieren</a><br><small>Daten: Open-Meteo.com</small></p>`);
+    box.querySelector('#wxRe').onclick = (e) => { e.preventDefault(); load(true); };
+  };
+  async function load(force) {
+    if (!force && cached && Date.now() - cached.at < 30 * 6e4) return paint(cached);
+    if (!navigator.onLine) return cached ? paint(cached) : show('<p class="wx-msg">Offline. Sobald du Internet hast, zeige ich dir hier Luft- und Wassertemperatur.</p>', 'muted');
+    if (!navigator.geolocation) return show('<p class="wx-msg">Dein Gerät verrät mir leider nicht, wo du bist.</p>', 'muted');
+    show('<p class="wx-msg">Ich schau, wie warm es bei dir ist …</p>', 'muted');
+    const pos = await new Promise((ok) => navigator.geolocation.getCurrentPosition((p) => ok(p.coords), () => ok(null), { timeout: 10000, maximumAge: 15 * 6e4 }));
+    if (!pos) { localStorage.removeItem('hereWxOn'); return ask('Ich durfte deinen Standort nicht sehen. Du kannst es nochmal versuchen.'); }
+    const q = `latitude=${pos.latitude.toFixed(3)}&longitude=${pos.longitude.toFixed(3)}&timezone=auto&forecast_days=1`;
+    const get = async (url, k) => {
+      try {
+        const ctl = new AbortController();
+        const t = setTimeout(() => ctl.abort(), 8000);
+        const r = await fetch(url, { signal: ctl.signal });
+        clearTimeout(t);
+        if (!r.ok) return null;
+        const j = await r.json();
+        if (j.current?.[k] != null) return j.current[k];
+        const vals = j.hourly?.[k] || [];
+        const h = new Date().getHours();
+        for (let off = 0; off < 24; off++) for (const x of [h - off, h + off]) if (vals[x] != null) return vals[x];
+        return null;
+      } catch { return null; }
+    };
+    const [air, water] = await Promise.all([
+      get(`https://api.open-meteo.com/v1/forecast?${q}&current=temperature_2m`, 'temperature_2m'),
+      get(`https://marine-api.open-meteo.com/v1/marine?${q}&hourly=sea_surface_temperature`, 'sea_surface_temperature'),
+    ]);
+    if (air == null && water == null) return cached ? paint(cached) : show('<p class="wx-msg">Ich komme gerade nicht an die Wetterdaten. Versuch es später nochmal.</p>', 'muted');
+    const w = { at: Date.now(), lat: pos.latitude, lng: pos.longitude, air, water };
+    localStorage.hereWx = JSON.stringify(w);
+    paint(w);
+  }
+  function ask(text) {
+    show(`<p class="wx-msg">${text || 'Möchtest du hier sehen, wie warm Luft und Wasser gerade bei dir sind?'}</p><button class="btn small primary" id="wxOn">Wetter hier zeigen</button>`);
+    box.querySelector('#wxOn').onclick = () => { localStorage.hereWxOn = '1'; load(true); };
+  }
+  if (localStorage.hereWxOn) load(false); else ask();
+}
+function distKm(a, b, c, d) {
+  const r = Math.PI / 180;
+  const x = Math.sin(((c - a) * r) / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(((d - b) * r) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(x));
+}
+
 async function homeView() {
   const [dives, sites, certs, owner] = await Promise.all([db.all('dives'), db.all('sites'), db.all('certs'), db.getSetting('owner', '')]);
   dives.sort(sortDives);
@@ -229,6 +289,8 @@ async function homeView() {
       ${icon('wave', 'hero-wave')}
     </section>
 
+    <div class="card here-wx" id="hereWx"></div>
+
     <a class="btn primary block" href="#/dive/new">${icon('plus')} Tauchgang loggen</a>
 
     ${last ? `
@@ -253,6 +315,7 @@ async function homeView() {
     <p class="label">Eure Plätze</p>
     <a class="card mapcard" href="#/sites"><div id="homemap"></div><span class="mapcard-cap">${placed.length ? plural(placed.length, 'Platz', 'Plätze') + ' auf der Karte' : 'Ersten Platz anlegen'} ${icon('chev')}</span></a>
   `;
+  hereWeather($app.querySelector('#hereWx'), sites);
   const map = makeMap('homemap', RED_SEA, 5, { static: true, dragging: false, touchZoom: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, attributionControl: false });
   const markers = placed.map((s) => L.marker([s.lat, s.lng], { icon: pin(null), interactive: false }).addTo(map));
   if (markers.length) map.fitBounds(L.featureGroup(markers).getBounds().pad(0.6), { maxZoom: 9 });
@@ -312,8 +375,8 @@ async function diveView(id) {
     on('pressure') && row('Flasche', [dive.startBar && dive.startBar + ' bar', dive.endBar && dive.endBar + ' bar'].filter(Boolean).join(' → ') + (used ? ` <span class="muted">(${used} bar)</span>` : '')),
     on('gear') && row('Ausrüstung', esc(dive.gearName)),
     on('gear') && row('Anzug', esc(dive.suit)),
-    on('gear') && row('Blei', dive.weight != null ? fmt(dive.weight, 'kg') : ''),
-    on('gear') && row('Flaschengröße', dive.tank != null ? fmt(dive.tank, 'l', 0) : ''),
+    on('gear') && row('Blei', [dive.weight != null ? fmt(dive.weight, 'kg') : '', WCHECK.find((w) => w[0] === dive.weightCheck)?.[1] || ''].filter(Boolean).join(' · ')),
+    on('gear') && row('Flaschengröße', [TANK_MAT.find((t) => t[0] === dive.tankMat)?.[1] || '', dive.tank != null ? fmt(dive.tank, 'l', 0) : ''].filter(Boolean).join(' · ')),
     on('gear') && row('Gas', esc(cap(dive.gas))),
     on('gear') && row('Zusatz', esc(dive.extra)),
   ].filter(Boolean).join('');
@@ -536,6 +599,7 @@ async function diveForm(id) {
         <details ${gear.list.length ? '' : 'open'}><summary class="small" id="gearSum">${gearSummary(d) || 'Details'}</summary>
           <div class="row2">${field('suit', 'Anzug', d.suit)}${numField('weight', 'Blei (kg)', d.weight)}</div>
           <div class="row2">${numField('tank', 'Flasche (l)', d.tank)}${field('gas', 'Gas', d.gas, 'placeholder="Luft / Nitrox 32"')}</div>
+          <div class="row2"><label><span>Material</span><select name="tankMat"><option value="">–</option>${TANK_MAT.map(([v, l]) => `<option value="${v}" ${d.tankMat === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label><span>Blei passte</span><select name="weightCheck"><option value="">–</option>${WCHECK.map(([v, l]) => `<option value="${v}" ${d.weightCheck === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
           ${field('extra', 'Zusatz', d.extra, 'placeholder="z. B. Füßlinge, Lampe, Computer"')}
         </details>
       </div>` : ''}
@@ -602,7 +666,7 @@ async function diveForm(id) {
     const txt = (k) => fd[k].trim();
     const out = { ...d, id: d.id || db.uid(), no: num(fd.no), date: fd.date, siteId: siteId || null, updatedAt: Date.now() };
     for (const k of ['maxDepth', 'duration', 'waterTemp', 'airTemp', 'visibility', 'startBar', 'endBar', 'weight', 'tank']) if (has(k)) out[k] = num(fd[k]);
-    for (const k of ['time', 'entry', 'current', 'buddy', 'center', 'title', 'training', 'notes', 'suit', 'gas', 'extra', 'gearName']) if (has(k)) out[k] = txt(k);
+    for (const k of ['time', 'entry', 'current', 'buddy', 'center', 'title', 'training', 'notes', 'suit', 'gas', 'extra', 'gearName', 'tankMat', 'weightCheck']) if (has(k)) out[k] = txt(k);
     if (has('sightings')) out.sightings = fd.sightings.split(',').map((s) => s.trim()).filter(Boolean);
     if (qs('#rating')) out.rating = rating;
     out.createdAt = out.createdAt || Date.now();

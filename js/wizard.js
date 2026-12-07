@@ -4,6 +4,12 @@
 const SPECIES = ['Schildkröte', 'Napoleon', 'Delfine', 'Rotfeuerfisch', 'Muräne', 'Anemonenfisch', 'Rochen', 'Barrakudas',
   'Oktopus', 'Sepia', 'Drückerfisch', 'Steinfisch', 'Riffhai', 'Dugong', 'Nacktschnecke', 'Kugelfisch'];
 const CURRENT = [['keine', 'Keine'], ['leicht', 'Leicht'], ['mittel', 'Mittel'], ['stark', 'Stark']];
+const SUITS = [['ohne', 'Ohne'], ['shorty', 'Shorty'], ['nass', 'Nassanzug'], ['halbtrocken', 'Halbtrocken'], ['trocken', 'Trockenanzug']];
+const MM = [3, 5, 7];
+const EXTRAS = ['Kopfhaube', 'Handschuhe', 'Füßlinge', 'Eisweste', 'Lampe', 'Computer'];
+export const WCHECK = [['wenig', 'Zu wenig'], ['ok', 'Genau richtig'], ['viel', 'Zu viel']];
+export const TANK_MAT = [['alu', 'Alu'], ['stahl', 'Stahl']];
+const TANK_L = [10, 11, 12, 15, 18];
 export const ENTRY_TYPES = [['boot', 'Tauchboot'], ['zodiac', 'Schlauchboot'], ['ufer', 'Ufer / Strand'], ['steg', 'Steg']];
 const ENTRY_ART = {
   boot: '<path d="M8 40h64l-8 14H18z"/><path d="M24 40V28h22l8 12"/><path d="M30 28v-6h8"/><path d="M4 60c6 0 6-3 12-3s6 3 12 3 6-3 12-3 6 3 12-3 6 3 12 3 6-3 12-3"/>',
@@ -45,6 +51,28 @@ export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, s
     ...(defGear ? { suit: defGear.suit, weight: defGear.weight, tank: defGear.tank, gas: defGear.gas, extra: defGear.extra, gearName: defGear.name }
       : { suit: last?.suit ?? '', weight: last?.weight ?? null, tank: last?.tank ?? 12, gas: last?.gas ?? 'Luft' }),
   };
+  if (d.tankMat === undefined) d.tankMat = defGear?.tankMat || last?.tankMat || '';
+  if (d.weightCheck === undefined) d.weightCheck = '';
+  // Suit, extras and gas are stored as plain text (like the form); kit holds the picked parts.
+  const kit = { suit: '', mm: null, extras: [], gas: 'Luft', o2: 32 };
+  function readKit() {
+    const sl = (d.suit || '').toLowerCase();
+    kit.suit = (SUITS.find(([v, l]) => sl.includes(l.toLowerCase())) || (sl.includes('trocken') ? ['trocken'] : sl.includes('neopren') ? ['nass'] : ['']))[0];
+    const m = sl.match(/(\d+)\s*mm/);
+    kit.mm = m ? +m[1] : null;
+    kit.extras = (d.extra || '').split(',').map((x) => x.trim()).filter(Boolean);
+    const g = (d.gas || 'Luft').match(/(?:nitrox|ean)\s*(\d+)/i);
+    kit.gas = g || /nitrox|ean/i.test(d.gas || '') ? 'Nitrox' : 'Luft';
+    kit.o2 = g ? +g[1] : 32;
+  }
+  function writeKit() {
+    const l = SUITS.find((x) => x[0] === kit.suit)?.[1];
+    if (l) d.suit = l + (kit.mm && ['shorty', 'nass', 'halbtrocken'].includes(kit.suit) ? ` ${kit.mm} mm` : '');
+    d.extra = kit.extras.join(', ');
+    d.gearName = '';
+  }
+  function writeGas() { d.gas = kit.gas === 'Nitrox' ? `Nitrox ${kit.o2}` : 'Luft'; }
+  readKit();
   let newSite = null; // { name, area, lat, lng }
   const touched = { water: false, air: false };
   let weather = null;
@@ -311,6 +339,79 @@ export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, s
       sum: () => (d.visibility != null ? `${d.visibility} m` : ''),
       label: 'Sicht',
     },
+    on('gear') && {
+      key: 'suit', q: 'Was hattest du an?', hint: gear.list.length ? 'Tipp auf ein Profil, dann ist alles auf einmal ausgefüllt.' : 'Anzug, Dicke und was noch dazu kam.',
+      render: () => `<div class="wz-col">
+        ${gear.list.length ? `<div><p class="wz-sub">Wie immer?</p><div class="wz-chips" data-chips="gear">${gear.list.map((g) => `<button data-v="${g.id}" class="${g.name === d.gearName ? 'on' : ''}">${esc(g.name)}</button>`).join('')}</div></div>` : ''}
+        <div><p class="wz-sub">Anzug</p><div class="wz-chips" data-chips="suit">${SUITS.map(([v, l]) => `<button data-v="${v}" class="${kit.suit === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+        <div id="wMmBox"><p class="wz-sub">Dicke</p><div class="wz-chips" data-chips="mm">${MM.map((v) => `<button data-v="${v}" class="${kit.mm === v ? 'on' : ''}">${v} mm</button>`).join('')}</div></div>
+        <div><p class="wz-sub">Dazu</p><div class="wz-chips multi" id="wExtras">${EXTRAS.map((v) => `<button data-v="${v}" class="${kit.extras.includes(v) ? 'on' : ''}">${v}</button>`).join('')}</div></div>
+      </div>`,
+      bind: (el) => {
+        const mmBox = el.querySelector('#wMmBox');
+        const showMm = () => (mmBox.hidden = !['shorty', 'nass', 'halbtrocken'].includes(kit.suit));
+        showMm();
+        chips(el, 'gear', (v) => {
+          const g = gear.list.find((x) => x.id === v);
+          Object.assign(d, { suit: g.suit, weight: g.weight, tank: g.tank, gas: g.gas, extra: g.extra, gearName: g.name });
+          readKit();
+          show(index);
+        });
+        chips(el, 'suit', (v) => { kit.suit = v; showMm(); writeKit(); });
+        chips(el, 'mm', (v) => { kit.mm = v; writeKit(); });
+        el.querySelector('#wExtras').onclick = (e) => {
+          const b = e.target.closest('button');
+          if (!b) return;
+          kit.extras = kit.extras.includes(b.dataset.v) ? kit.extras.filter((x) => x !== b.dataset.v) : [...kit.extras, b.dataset.v];
+          b.classList.toggle('on');
+          writeKit();
+        };
+      },
+      skip: () => {},
+      sum: () => esc([d.suit, d.extra].filter(Boolean).join(' · ')),
+      label: 'Anzug',
+    },
+    on('gear') && {
+      key: 'weight', q: 'Wie viel Blei hattest du dabei?', hint: 'Wisch das Rad, und sag mir, ob es gepasst hat.',
+      render: () => `<div class="wz-col">
+        <div class="wz-big" id="wKg"></div>
+        ${wheelHtml('wWeight', Array.from({ length: 61 }, (_, k) => [String(k / 2), fmt1(k / 2)]))}
+        <div><p class="wz-sub">Hat es gepasst?</p><div class="wz-chips" data-chips="wcheck">${WCHECK.map(([v, l]) => `<button data-v="${v}" class="${d.weightCheck === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+      </div>`,
+      bind: (el) => {
+        const paint = () => (el.querySelector('#wKg').innerHTML = d.weight != null ? `${fmt1(d.weight)} <small>kg</small>` : '– <small>kg</small>');
+        paint();
+        wheel(el.querySelector('#wWeight'), String(d.weight ?? 6), (v) => { d.weight = +v; paint(); });
+        if (d.weight == null) { d.weight = 6; paint(); }
+        chips(el, 'wcheck', (v) => (d.weightCheck = v));
+      },
+      skip: () => {},
+      sum: () => [d.weight != null ? `${fmt1(d.weight)} kg` : '', WCHECK.find((w) => w[0] === d.weightCheck)?.[1] || ''].filter(Boolean).join(' · '),
+      label: 'Blei',
+    },
+    on('gear') && {
+      key: 'tank', q: 'Welche Flasche und welches Gas?',
+      render: () => `<div class="wz-col">
+        <div><p class="wz-sub">Material</p><div class="wz-chips" data-chips="mat">${TANK_MAT.map(([v, l]) => `<button data-v="${v}" class="${d.tankMat === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+        <div><p class="wz-sub">Größe</p><div class="wz-chips" data-chips="size">${TANK_L.map((v) => `<button data-v="${v}" class="${+d.tank === v ? 'on' : ''}">${fmt1(v)} l</button>`).join('')}</div></div>
+        <div><p class="wz-sub">Gas</p><div class="wz-chips" data-chips="gas">${['Luft', 'Nitrox'].map((v) => `<button data-v="${v}" class="${kit.gas === v ? 'on' : ''}">${v}</button>`).join('')}</div></div>
+        <div id="wO2Box"><p class="wz-sub">Sauerstoff</p>${wheelHtml('wO2', Array.from({ length: 19 }, (_, k) => [String(22 + k), `${22 + k} %`]))}</div>
+      </div>`,
+      bind: (el) => {
+        const o2 = el.querySelector('#wO2Box');
+        const showO2 = () => (o2.hidden = kit.gas !== 'Nitrox');
+        showO2();
+        chips(el, 'mat', (v) => (d.tankMat = v));
+        chips(el, 'size', (v) => (d.tank = +v));
+        let o2Ready = false;
+        const initO2 = () => { if (o2Ready || o2.hidden) return; o2Ready = true; wheel(el.querySelector('#wO2'), String(kit.o2), (x) => { kit.o2 = +x; writeGas(); }); };
+        chips(el, 'gas', (v) => { kit.gas = v; showO2(); writeGas(); initO2(); });
+        initO2();
+      },
+      skip: () => {},
+      sum: () => esc([TANK_MAT.find((t) => t[0] === d.tankMat)?.[1], d.tank ? `${fmt1(d.tank)} l` : '', d.gas].filter(Boolean).join(' · ')),
+      label: 'Flasche & Gas',
+    },
     on('pressure') && {
       key: 'pressure', q: 'Wie viel Luft hattest du am Anfang und am Ende?',
       render: () => `<div class="wz-tank"><div class="tankwrap"><svg class="valve" viewBox="0 0 70 44"><rect x="27" y="14" width="16" height="30" rx="2"/><rect x="19" y="4" width="32" height="10" rx="5"/><rect x="43" y="22" width="16" height="10" rx="3"/></svg><div class="tank"><i id="wTankEnd"></i><i id="wTankUsed"></i></div></div>
@@ -336,7 +437,7 @@ export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, s
       },
       skip: () => { d.startBar = null; d.endBar = null; },
       sum: () => (d.startBar != null ? `${d.startBar} → ${d.endBar} bar` : ''),
-      label: 'Flasche',
+      label: 'Druck',
     },
     (on('buddy') || on('center')) && {
       key: 'people', q: 'Mit wem warst du unterwegs?',
@@ -350,17 +451,6 @@ export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, s
       skip: () => { d.buddy = ''; d.center = ''; },
       sum: () => esc([d.buddy, d.center].filter(Boolean).join(' · ')),
       label: 'Buddy & Basis',
-    },
-    on('gear') && gear.list.length > 1 && {
-      key: 'gear', q: 'Welche Ausrüstung hattest du an?',
-      render: () => `<div class="wz-chips col" data-chips="gear">${gear.list.map((g) => `<button data-v="${g.id}" class="${g.name === d.gearName ? 'on' : ''}">${esc(g.name)}</button>`).join('')}</div>`,
-      bind: (el) => chips(el, 'gear', (v) => {
-        const g = gear.list.find((x) => x.id === v);
-        Object.assign(d, { suit: g.suit, weight: g.weight, tank: g.tank, gas: g.gas, extra: g.extra, gearName: g.name });
-      }),
-      skip: () => {},
-      sum: () => esc(d.gearName || ''),
-      label: 'Ausrüstung',
     },
     on('sightings') && {
       key: 'sightings', q: 'Was hast du gesehen?', hint: 'Tipp alles an, was dabei war.',

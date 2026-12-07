@@ -2,6 +2,11 @@
 // and presents the patch notes once after an update.
 
 export const CHANGELOG = [
+  { v: '0.18.0', notes: [
+    'Ich frage jetzt auch nach deiner Ausrüstung: Anzug und Dicke, Kopfhaube und Co., Blei und ob es gepasst hat, Flasche und Gas.',
+    'Auf der Basis siehst du, wie warm Luft und Wasser gerade bei dir sind.',
+    'Beim Loggen sitzt alles unten, damit dein Daumen gut hinkommt.',
+  ] },
   { v: '0.17.0', notes: [
     'Die Uhrzeit drehst du jetzt an einem einzigen Rad, zum Beispiel 09:30. Beim Tag siehst du immer den Monat.',
     'Die Wetterdaten übernehme ich nur noch, wenn du auf „Übernehmen“ tippst.',
