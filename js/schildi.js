@@ -1,0 +1,144 @@
+// Schildi, the app's turtle: swims in with a friendly line when the app opens,
+// and presents the patch notes once after an update.
+
+export const CHANGELOG = [
+  { v: '0.10.0', notes: [
+    'Ich bin jetzt da! Ich sag kurz Hallo, wenn ihr die App öffnet.',
+    'Nach einem Update erzähle ich euch, was neu ist. So wie jetzt.',
+    'Tippt auf den Lautsprecher, dann lese ich vor.',
+  ] },
+  { v: '0.9.0', notes: [
+    'Die App heißt jetzt Schildi und ist schildkrötengrün.',
+    'Neues Icon mit mir drauf.',
+  ] },
+  { v: '0.8.0', notes: [
+    'Buddy-Check zum Abhaken im Reiter Wissen. Er setzt sich nach 3 Stunden selbst zurück.',
+    'Wissen ist kürzer und übersichtlicher.',
+  ] },
+];
+
+const LINES = {
+  any: [
+    'Na, heute schon getaucht?',
+    'Blub. Schön, dass du da bist.',
+    'Langsam auftauchen, schnell loggen.',
+    'Wer hat heute den Oktopus dabei?',
+    'Hast du heute was Schönes gesehen?',
+    'Ich bin übrigens 80 Jahre alt. Fast.',
+    'Druckausgleich nicht vergessen.',
+    'Kein Stress. Schildkröten haben Zeit.',
+    'Wie war die Sicht?',
+    'Ein Tauchgang ohne Log ist wie Meer ohne Wasser.',
+    'Ich hab gehört, es gibt Seegras. Irgendwo.',
+    'Tarierung sitzt? Dann ab ins Blaue.',
+    'Heute schon einen Rotfeuerfisch gezählt?',
+    'Atmen nicht vergessen. Immer schön weiteratmen.',
+    'Schon den nächsten Tauchurlaub geplant?',
+    'Wer war heute der bessere Buddy?',
+    'Ich schwimm dann mal mit, ja?',
+    'Das Rote Meer vermisst dich.',
+  ],
+  morning: ['Guten Morgen! Früher Tauchgang heute?', 'Morgens ist das Riff am ruhigsten.'],
+  evening: ['Feierabend. Zeit, den Tauchgang zu loggen.', 'Schönen Abend! Wie war es unter Wasser?'],
+  night: ['So spät noch wach? Ich schlafe eigentlich schon.', 'Nachttauchgang gewesen?'],
+};
+
+const SEEN_KEY = 'schildiSeen';
+const LAST_KEY = 'schildiLast';
+const AWAY_MS = 30 * 60 * 1000; // greet again after 30 minutes in the background
+
+const cmp = (a, b) => {
+  const x = a.split('.').map(Number), y = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+  return 0;
+};
+
+function pickLine() {
+  const h = new Date().getHours();
+  const pool = [...LINES.any];
+  if (h >= 5 && h < 10) pool.push(...LINES.morning, ...LINES.morning);
+  else if (h >= 18 && h < 23) pool.push(...LINES.evening, ...LINES.evening);
+  else if (h >= 23 || h < 5) pool.push(...LINES.night, ...LINES.night);
+  const last = localStorage.getItem(LAST_KEY);
+  let line;
+  do line = pool[Math.floor(Math.random() * pool.length)]; while (pool.length > 1 && line === last);
+  localStorage.setItem(LAST_KEY, line);
+  return line;
+}
+
+function speak(text) {
+  if (!('speechSynthesis' in window)) return false;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'de-DE';
+  u.rate = 1;
+  u.pitch = 1.25;
+  const v = speechSynthesis.getVoices().find((x) => x.lang?.startsWith('de'));
+  if (v) u.voice = v;
+  speechSynthesis.speak(u);
+  return true;
+}
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+let current = null;
+function clear() {
+  if (!current) return;
+  const el = current;
+  current = null;
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  el.classList.add('out');
+  setTimeout(() => el.remove(), 450);
+}
+
+function show(logo, html, { side, sticky }) {
+  clear();
+  const el = document.createElement('div');
+  el.className = `schildi from-${side}${sticky ? ' sticky' : ''}`;
+  el.innerHTML = `<div class="schildi-bubble">${html}</div><div class="schildi-turtle">${logo}</div>`;
+  document.body.appendChild(el);
+  current = el;
+  return el;
+}
+
+function greet(logo) {
+  const side = Math.random() < 0.5 ? 'left' : 'right';
+  const el = show(logo, `<p>${esc(pickLine())}</p>`, { side });
+  el.addEventListener('click', clear);
+  setTimeout(() => current === el && clear(), 5200);
+}
+
+function patchNotes(logo, version, seen) {
+  const entries = CHANGELOG.filter((e) => cmp(e.v, version) <= 0 && cmp(e.v, seen) > 0).slice(0, 3);
+  if (!entries.length) return false;
+  const notes = entries.flatMap((e) => e.notes);
+  const intro = entries.length > 1 ? 'Ich hab ein paar Neuigkeiten für dich:' : `Neu in Version ${entries[0].v}:`;
+  const el = show(logo, `
+    <p class="schildi-title">${esc(intro)}</p>
+    <ul>${notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>
+    <div class="schildi-actions">
+      ${'speechSynthesis' in window ? '<button class="btn small" data-act="read" aria-label="Vorlesen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg> Vorlesen</button>' : ''}
+      <button class="btn small primary" data-act="ok">Alles klar</button>
+    </div>`, { side: 'right', sticky: true });
+  el.querySelector('[data-act=ok]').onclick = clear;
+  el.querySelector('[data-act=read]')?.addEventListener('click', () => speak(`${intro} ${notes.join(' ')}`));
+  return true;
+}
+
+// Call once on start. Shows patch notes after an update, otherwise a greeting.
+// `returning` = the app was installed before Schildi existed (no record yet, but an older version ran).
+export function startSchildi(logo, version, returning = false) {
+  const seen = localStorage.getItem(SEEN_KEY) || (returning ? '0.9.0' : null);
+  localStorage.setItem(SEEN_KEY, version);
+  const run = () => {
+    if (!(seen && cmp(version, seen) > 0 && patchNotes(logo, version, seen))) greet(logo);
+  };
+  setTimeout(run, 500);
+
+  // iOS keeps home-screen apps alive in the background: greet again after a longer break.
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+    else if (hiddenAt && Date.now() - hiddenAt > AWAY_MS && !current) setTimeout(() => greet(logo), 400);
+  });
+}

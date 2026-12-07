@@ -2,8 +2,9 @@ import * as db from './db.js';
 import { createZip, readZip } from './zip.js';
 import * as plus from './pluscode.js';
 import { BUDDY_CHECK, TOPICS, DISCLAIMER } from './knowledge.js';
+import { startSchildi } from './schildi.js';
 
-const VERSION = '0.9.0';
+const VERSION = '0.10.0';
 const $app = document.getElementById('app');
 const RED_SEA = [26.5, 34.5];
 
@@ -1262,3 +1263,4 @@ if ('serviceWorker' in navigator) {
   });
 }
 route();
+startSchildi(LOGO, VERSION, !!navigator.serviceWorker?.controller);
