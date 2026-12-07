@@ -2,6 +2,11 @@
 // and presents the patch notes once after an update.
 
 export const CHANGELOG = [
+  { v: '0.14.0', notes: [
+    'Beim Loggen frage ich dich jetzt Schritt für Schritt, wie dein Tauchgang war.',
+    'Tiefe, Dauer und Temperatur stellst du mit Reglern ein. Alles kannst du überspringen.',
+    'Vorlesen klappt jetzt besser. Am iPhone muss dafür der Lautlos-Schalter aus sein.',
+  ] },
   { v: '0.13.0', notes: [
     'Backup ist jetzt eine einzige Datei. Ein Tipp, und du wählst selbst, wo sie hin soll.',
     'Fotos und Videos sind raus, die habt ihr ja in der Mediathek.',
@@ -94,17 +99,31 @@ function pickLine() {
   return line;
 }
 
-function speak(text) {
-  if (!('speechSynthesis' in window)) return false;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = 'de-DE';
-  u.rate = 1;
-  u.pitch = 1.25;
-  const v = speechSynthesis.getVoices().find((x) => x.lang?.startsWith('de'));
-  if (v) u.voice = v;
-  speechSynthesis.speak(u);
-  return true;
+let utterance = null; // keep a reference, iOS drops unreferenced utterances
+function speak(text, btn) {
+  if (!('speechSynthesis' in window)) return;
+  const synth = window.speechSynthesis;
+  if (synth.speaking) {
+    synth.cancel();
+    if (btn) btn.dataset.state = '';
+    return;
+  }
+  utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = 'de-DE';
+  const voices = synth.getVoices().filter((v) => v.lang?.replace('_', '-').startsWith('de'));
+  const voice = voices.find((v) => v.localService) || voices[0];
+  if (voice) utterance.voice = voice;
+  let started = false;
+  utterance.onstart = () => { started = true; if (btn) btn.dataset.state = 'on'; };
+  utterance.onend = utterance.onerror = () => { if (btn) btn.dataset.state = ''; };
+  synth.speak(utterance);
+  // iOS stays silent when the ring/silent switch is on; tell the user instead of doing nothing.
+  setTimeout(() => {
+    if (!started && current) {
+      const hint = current.querySelector('.schildi-hint');
+      if (hint) hint.hidden = false;
+    }
+  }, 1500);
 }
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -147,9 +166,10 @@ function patchNotes(logo, version, seen) {
     <div class="schildi-actions">
       ${'speechSynthesis' in window ? '<button class="btn small" data-act="read" aria-label="Vorlesen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg> Vorlesen</button>' : ''}
       <button class="btn small primary" data-act="ok">Alles klar</button>
-    </div>`, { side: 'right', sticky: true });
+    </div>
+    <p class="schildi-hint" hidden>Ich höre nichts? Schalte den Lautlos-Schalter am iPhone aus und dreh die Lautstärke hoch.</p>`, { side: 'right', sticky: true });
   el.querySelector('[data-act=ok]').onclick = clear;
-  el.querySelector('[data-act=read]')?.addEventListener('click', () => speak(`${intro} ${notes.join(' ')}`));
+  el.querySelector('[data-act=read]')?.addEventListener('click', (e) => speak(`${intro} ${notes.join(' ')}`, e.currentTarget));
   return true;
 }
 

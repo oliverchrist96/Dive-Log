@@ -3,8 +3,9 @@ import { readZip } from './zip.js';
 import * as plus from './pluscode.js';
 import { BUDDY_CHECK, TOPICS, DISCLAIMER, BUDDY_IC, GEAR_IC, GEAR_UNIT, GEAR_BASIC, GEAR_UNIT_SVG, GEAR_BASIC_SVG } from './knowledge.js';
 import { startSchildi } from './schildi.js';
+import { diveWizard } from './wizard.js';
 
-const VERSION = '0.13.0';
+const VERSION = '0.14.0';
 const $app = document.getElementById('app');
 const RED_SEA = [26.5, 34.5];
 
@@ -150,7 +151,8 @@ const w3wLink = (w) => (w ? `<a class="link w3w" href="https://what3words.com/${
 const routes = [
   [/^#\/?$/, homeView],
   [/^#\/log$/, logView],
-  [/^#\/dive\/new$/, () => diveForm(null)],
+  [/^#\/dive\/new$/, startWizard],
+  [/^#\/dive\/new\/form$/, () => diveForm(null)],
   [/^#\/dive\/([\w-]+)\/edit$/, (m) => diveForm(m[1])],
   [/^#\/dive\/([\w-]+)$/, (m) => diveView(m[1])],
   [/^#\/(sites|map)$/, sitesView],
@@ -609,6 +611,13 @@ async function diveForm(id) {
     toast('Gespeichert');
     location.hash = `#/dive/${out.id}`;
   });
+}
+
+async function startWizard() {
+  const [dives, sites, settings, on, gear] = await Promise.all([db.all('dives'), db.all('sites'), db.all('settings'), fieldVisibility(), gearProfiles()]);
+  dives.sort(sortDives);
+  const S = Object.fromEntries(settings.map((s) => [s.key, s.value]));
+  return diveWizard({ db, esc, LOGO, toast, app: $app, on, gear, dives, sites, S, askPersist });
 }
 
 // ---------- sites ----------
