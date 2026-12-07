@@ -1,8 +1,8 @@
 // Offline support: app shell cache-first, map tiles cached as you browse.
-const VERSION = 'divelog-v0.6.0';
+const VERSION = 'divelog-v0.7.0';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
-  'js/app.js', 'js/db.js', 'js/zip.js', 'js/pluscode.js',
+  'js/app.js', 'js/db.js', 'js/zip.js', 'js/pluscode.js', 'js/knowledge.js',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];

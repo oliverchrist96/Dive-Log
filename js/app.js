@@ -1,8 +1,9 @@
 import * as db from './db.js';
 import { createZip, readZip } from './zip.js';
 import * as plus from './pluscode.js';
+import { SIGNALS, TOPICS, DISCLAIMER } from './knowledge.js';
 
-const VERSION = '0.6.0';
+const VERSION = '0.7.0';
 const $app = document.getElementById('app');
 const RED_SEA = [26.5, 34.5];
 
@@ -19,6 +20,8 @@ const I = {
   chev: '<path d="M9 5l7 7-7 7"/>',
   gps: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
   flag: '<rect x="3" y="5" width="18" height="14" rx="1.5" fill="#e0242b" stroke="none"/><path d="M3.5 5.5L20.5 18.5" stroke="#fff" stroke-width="3" stroke-linecap="butt"/>',
+  book: '<path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z"/><path d="M12 6.5v13"/>',
+  hand: '<path d="M8 12V6.5a1.5 1.5 0 0 1 3 0V11"/><path d="M11 10.5V5a1.5 1.5 0 0 1 3 0v6"/><path d="M14 10.5V6.5a1.5 1.5 0 0 1 3 0V14a6 6 0 0 1-6 6h-.5a5.5 5.5 0 0 1-4.6-2.5L4 14.5a1.5 1.5 0 0 1 2.4-1.8L8 14"/>',
   wave: '<path d="M2 15c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/><path d="M2 19c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/>',
 };
 const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${I[n]}</svg>`;
@@ -162,12 +165,15 @@ const routes = [
   [/^#\/fields$/, fieldsView],
   [/^#\/gear$/, gearListView],
   [/^#\/gear\/(new|[\w-]+)$/, (m) => gearForm(m[1])],
+  [/^#\/learn$/, learnView],
+  [/^#\/learn\/quiz$/, quizView],
 ];
 
 function setTab(hash) {
   const tab = /^#\/(sites|map|site)/.test(hash) ? 'sites'
     : /^#\/(log|dive)/.test(hash) ? 'log'
     : /^#\/cert/.test(hash) ? 'certs'
+    : /^#\/learn/.test(hash) ? 'learn'
     : 'home';
   document.querySelectorAll('nav.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === tab));
 }
@@ -238,6 +244,7 @@ async function homeView() {
       <a class="tile-link" href="#/sites">${icon('pin')}<b>Tauchplätze</b><span>${plural(sites.length, 'Platz', 'Plätze')}</span></a>
       <a class="tile-link" href="#/certs">${icon('card')}<b>Brevets</b><span>${topCert ? esc(topCert.level) : 'Noch keins'}</span></a>
       <a class="tile-link" href="#/stats">${icon('chart')}<b>Statistik</b><span>Rekorde &amp; mehr</span></a>
+      <a class="tile-link wide" href="#/learn">${icon('book')}<b>Wissen</b><span>Handzeichen, Druckausgleich &amp; mehr</span></a>
     </div>
 
     <p class="label">Eure Plätze</p>
@@ -932,6 +939,74 @@ async function certForm(id) {
 }
 
 // ---------- stats ----------
+// ---------- basic diver knowledge ----------
+const rich = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+
+async function learnView() {
+  const open = sessionStorage.getItem('learnOpen') || '';
+  $app.innerHTML = `
+    ${header('Wissen')}
+    <p class="muted small">${esc(DISCLAIMER)}</p>
+    <a class="card quiz-cta" href="#/learn/quiz">${icon('hand')}<div><b>Handzeichen-Quiz</b><span>${SIGNALS.length} Karten zum Wiederholen</span></div>${icon('chev', 'chev')}</a>
+    <div class="learn">
+      <details class="topic" data-id="signals" ${open === 'signals' ? 'open' : ''}>
+        <summary><div><b>Handzeichen</b><span>Die wichtigsten Zeichen unter Wasser</span></div>${icon('chev', 'chev')}</summary>
+        <dl class="facts">${SIGNALS.map((g) => `<dt>${esc(g.name)}</dt><dd>${esc(g.how)}</dd>`).join('')}</dl>
+        <p class="muted small">Zeichen können je nach Basis leicht abweichen. Im Briefing kurz abgleichen.</p>
+      </details>
+      ${TOPICS.map((t) => `
+      <details class="topic" data-id="${t.id}" ${open === t.id ? 'open' : ''}>
+        <summary><div><b>${esc(t.title)}</b><span>${esc(t.teaser)}</span></div>${icon('chev', 'chev')}</summary>
+        <dl class="facts">${t.body.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${rich(v)}</dd>`).join('')}</dl>
+      </details>`).join('')}
+    </div>`;
+  $app.querySelectorAll('details.topic').forEach((d) =>
+    d.addEventListener('toggle', () => {
+      if (d.open) {
+        $app.querySelectorAll('details.topic[open]').forEach((o) => o !== d && (o.open = false));
+        sessionStorage.setItem('learnOpen', d.dataset.id);
+      } else if (sessionStorage.getItem('learnOpen') === d.dataset.id) sessionStorage.removeItem('learnOpen');
+    }));
+}
+
+function quizView() {
+  const shuffle = (a) => a.map((x) => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map((p) => p[1]);
+  let deck = shuffle(SIGNALS.map((_, i) => i));
+  let known = 0, round = 1, again = [], shown = false;
+  const total = SIGNALS.length;
+  const render = () => {
+    if (!deck.length) {
+      if (again.length) {
+        deck = shuffle(again); again = []; round++;
+      } else {
+        $app.innerHTML = `
+          ${header('Quiz', { back: ['#/learn', 'Wissen'] })}
+          <div class="card quiz done"><b>Geschafft</b><p>Alle ${total} Handzeichen sitzen${round > 1 ? ` (in ${round} Runden)` : ''}.</p></div>
+          <button class="btn primary block" id="restart">Nochmal von vorn</button>`;
+        $app.querySelector('#restart').onclick = quizView;
+        return;
+      }
+    }
+    const g = SIGNALS[deck[0]];
+    $app.innerHTML = `
+      ${header('Quiz', { back: ['#/learn', 'Wissen'] })}
+      <div class="quiz-prog"><i style="width:${(known / total) * 100}%"></i></div>
+      <p class="muted small">${known} von ${total} gewusst${round > 1 ? ` · Runde ${round}` : ''}</p>
+      <button class="card quiz" id="flip">
+        <span class="muted small">Wie zeigst du …</span>
+        <b>${esc(g.name)}</b>
+        ${shown ? `<p>${esc(g.how)}</p>` : '<span class="muted small tap">Tippen zum Aufdecken</span>'}
+      </button>
+      ${shown ? `<div class="rows2 quiz-btns"><button class="btn" id="again">Nochmal üben</button><button class="btn primary" id="ok">Gewusst</button></div>` : ''}`;
+    $app.querySelector('#flip').onclick = () => { shown = true; render(); };
+    if (shown) {
+      $app.querySelector('#again').onclick = () => { again.push(deck.shift()); shown = false; render(); };
+      $app.querySelector('#ok').onclick = () => { deck.shift(); known++; shown = false; render(); };
+    }
+  };
+  render();
+}
+
 async function statsView() {
   const [dives, sites] = await Promise.all([db.all('dives'), db.all('sites')]);
   const siteMap = new Map(sites.map((s) => [s.id, s]));
