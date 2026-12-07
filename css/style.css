@@ -8,6 +8,7 @@
   --navy: #0b1f45;
   --navy-2: #13306b;
   --blue: #4a7dff;
+  --flag: #e0242b;
   --red: #ff453a;
   --radius: 14px;
   --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Helvetica Neue', Arial, sans-serif;
@@ -40,7 +41,7 @@ b, .stats4 b, .hero b, .no { font-variant-numeric: tabular-nums; }
 .sub { color: var(--muted); margin: 0 0 16px; font-size: 14px; }
 .label { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 30px 0 10px; font-weight: 500; }
 .label .muted { margin-left: 4px; }
-.stars { color: var(--fg); letter-spacing: 2px; margin: 0 0 8px; }
+.stars { color: var(--flag); letter-spacing: 2px; margin: 0 0 8px; }
 .stars .off { color: #333; }
 
 /* buttons */
@@ -152,7 +153,7 @@ summary { cursor: pointer; font-weight: 500; }
 summary .muted { font-size: 13px; font-weight: 400; margin-left: 6px; }
 .rating { display: flex; gap: 2px; }
 .rating button { background: none; border: 0; font-size: 28px; color: #2c2c2e; padding: 0 4px; cursor: pointer; }
-.rating button.on { color: #fff; }
+.rating button.on { color: var(--flag); }
 .callout { background: var(--navy); border: 1px solid #1b2d55; border-radius: var(--radius); padding: 14px 16px; margin: 0 0 6px; font-size: 14px; color: #d6e0fa; }
 
 /* maps */
@@ -171,8 +172,8 @@ summary .muted { font-size: 13px; font-weight: 400; margin-left: 6px; }
 .leaflet-control-layers-toggle { filter: invert(1); width: 36px !important; height: 36px !important; background-size: 20px !important; }
 .leaflet-control-attribution { background: rgba(0,0,0,.6) !important; color: #666 !important; font-size: 10px; }
 .leaflet-control-attribution a { color: #888 !important; }
-.pin span { display: block; width: 14px; height: 14px; border-radius: 50%; background: var(--blue); border: 2px solid #fff; box-shadow: 0 0 0 4px rgba(74,125,255,.25); }
-.pin.active span { background: #fff; border-color: var(--blue); }
+.pin span { display: block; width: 16px; height: 12px; border-radius: 2px; background: linear-gradient(37deg, var(--flag) 40%, #fff 40%, #fff 60%, var(--flag) 60%); box-shadow: 0 0 0 2px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.6); }
+.pin.active span { transform: scale(1.4); }
 .pin b { position: absolute; left: 19px; top: -2px; white-space: nowrap; font-weight: 500; font-size: 12px; color: #fff; text-shadow: 0 0 4px #000, 0 0 4px #000; }
 
 /* stats bars */
@@ -256,3 +257,16 @@ nav.tabs a.on svg { color: var(--blue); }
 .update-bar { position: fixed; left: 12px; right: 12px; top: calc(env(safe-area-inset-top) + 8px); z-index: 3000; background: var(--blue); color: #fff; border: 0; border-radius: 14px; padding: 13px 16px; font: inherit; font-size: 14px; font-weight: 500; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
 .pluscode { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
 .codes { margin-bottom: 4px; }
+
+/* diver flag red accents */
+.hero-title .flag { width: 30px; height: 30px; vertical-align: -3px; margin-right: 10px; }
+.hero::before { content: ''; position: absolute; top: -40px; right: 34px; width: 22px; height: 240px; background: var(--flag); opacity: .85; transform: rotate(-38deg); }
+.btn.primary .ic { color: var(--flag); stroke-width: 2.4; }
+.list.sites .no { background: var(--flag); color: #fff; }
+.badge-std { background: var(--flag); color: #fff; }
+.cert::after { content: ''; position: absolute; top: -30px; right: 46px; width: 14px; height: 200px; background: var(--flag); opacity: .9; transform: rotate(-38deg); }
+.cert-wave { display: none; }
+.label::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: var(--flag); margin-right: 8px; vertical-align: 1px; }
+.update-bar { background: var(--flag); }
+.hero > div { position: relative; z-index: 1; }
+.cert > div { position: relative; z-index: 1; }

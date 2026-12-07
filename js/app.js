@@ -2,7 +2,7 @@ import * as db from './db.js';
 import { createZip, readZip } from './zip.js';
 import * as plus from './pluscode.js';
 
-const VERSION = '0.5.0';
+const VERSION = '0.6.0';
 const $app = document.getElementById('app');
 const RED_SEA = [26.5, 34.5];
 
@@ -18,6 +18,7 @@ const I = {
   back: '<path d="M15 5l-7 7 7 7"/>',
   chev: '<path d="M9 5l7 7-7 7"/>',
   gps: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+  flag: '<rect x="3" y="5" width="18" height="14" rx="1.5" fill="#e0242b" stroke="none"/><path d="M3.5 5.5L20.5 18.5" stroke="#fff" stroke-width="3" stroke-linecap="butt"/>',
   wave: '<path d="M2 15c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/><path d="M2 19c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/>',
 };
 const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${I[n]}</svg>`;
@@ -68,11 +69,12 @@ function toast(msg) {
 
 function makeMap(el, center = RED_SEA, zoom = 6, opts = {}) {
   const map = L.map(el, { zoomControl: false, ...opts }).setView(center, zoom);
-  const dark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    subdomains: 'abcd', maxZoom: 19, attribution: '© OpenStreetMap © CARTO',
+  // Esri basemaps work without an API key (CARTO started requiring one).
+  const dark = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 19, maxNativeZoom: 16, attribution: '© Esri, HERE, Garmin, © OpenStreetMap',
   });
   const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-    maxZoom: 18, attribution: '© Esri',
+    maxZoom: 19, maxNativeZoom: 18, attribution: '© Esri, Maxar, Earthstar',
   });
   dark.addTo(map);
   if (!opts.static) L.control.layers({ Karte: dark, Satellit: sat }, null, { position: 'topright' }).addTo(map);
@@ -205,7 +207,7 @@ async function homeView() {
 
   $app.innerHTML = `
     <header class="home-head">
-      <div><p class="eyebrow">${esc(dateStr)}</p><h1 class="hero-title">${owner ? `Hallo ${esc(owner)}` : 'Dive Log'}</h1></div>
+      <div><p class="eyebrow">${esc(dateStr)}</p><h1 class="hero-title">${icon('flag', 'flag')}${owner ? `Hallo ${esc(owner)}` : 'Dive Log'}</h1></div>
       <a class="icon-btn" href="#/setup" aria-label="Einstellungen">${icon('gear')}</a>
     </header>
 

@@ -1,12 +1,12 @@
 // Offline support: app shell cache-first, map tiles cached as you browse.
-const VERSION = 'divelog-v0.5.0';
+const VERSION = 'divelog-v0.6.0';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/app.js', 'js/db.js', 'js/zip.js', 'js/pluscode.js',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
-const TILE_HOSTS = ['basemaps.cartocdn.com', 'server.arcgisonline.com'];
+const TILE_HOSTS = ['server.arcgisonline.com'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
