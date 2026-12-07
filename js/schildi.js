@@ -2,6 +2,13 @@
 // and presents the patch notes once after an update.
 
 export const CHANGELOG = [
+  { v: '0.16.0', notes: [
+    'Datum und Uhrzeit drehst du jetzt an Rädern.',
+    'Bei „Wo warst du?“ siehst du eure Plätze auf der Karte. Tippen legt einen neuen an.',
+    'Dauer am Viertelrad für den Daumen, Wasser und Luft an zwei senkrechten Reglern.',
+    'Sicht schaust du durch eine Taucherbrille, und beim Einstieg gibt es Boot, Schlauchboot, Ufer und Steg.',
+    'In der Zusammenfassung tippst du eine Zeile an und landest danach gleich wieder dort.',
+  ] },
   { v: '0.15.0', notes: [
     'Strömung stellst du jetzt mit mir ein: einfach nach rechts schieben.',
     'Wenn du online bist, schau ich für Wasser und Luft im Wetter nach.',

@@ -3,9 +3,9 @@ import { readZip } from './zip.js';
 import * as plus from './pluscode.js';
 import { BUDDY_CHECK, TOPICS, DISCLAIMER, BUDDY_IC, GEAR_IC, GEAR_UNIT, GEAR_BASIC, GEAR_UNIT_SVG, GEAR_BASIC_SVG } from './knowledge.js';
 import { startSchildi } from './schildi.js';
-import { diveWizard } from './wizard.js';
+import { diveWizard, ENTRY_TYPES } from './wizard.js';
 
-const VERSION = '0.15.0';
+const VERSION = '0.16.0';
 const $app = document.getElementById('app');
 const RED_SEA = [26.5, 34.5];
 
@@ -307,7 +307,7 @@ async function diveView(id) {
     on('center') && row('Tauchbasis', esc(dive.center)),
     on('training') && row('Kurs', esc(dive.training)),
     on('airTemp') && row('Lufttemperatur', dive.airTemp != null ? fmt(dive.airTemp, '°C', 0) : ''),
-    on('entry') && row('Einstieg', esc(cap(dive.entry))),
+    on('entry') && row('Einstieg', esc(ENTRIES.find((e) => e[0] === dive.entry)?.[1] || cap(dive.entry))),
     on('current') && row('Strömung', esc(cap(dive.current))),
     on('pressure') && row('Flasche', [dive.startBar && dive.startBar + ' bar', dive.endBar && dive.endBar + ' bar'].filter(Boolean).join(' → ') + (used ? ` <span class="muted">(${used} bar)</span>` : '')),
     on('gear') && row('Ausrüstung', esc(dive.gearName)),
@@ -448,7 +448,7 @@ function openViewer(list, start, onChange, { readonly = false } = {}) {
 
 // ---------- dive form ----------
 const CURRENTS = [['', '–'], ['keine', 'Keine'], ['leicht', 'Leicht'], ['mittel', 'Mittel'], ['stark', 'Stark']];
-const ENTRIES = [['', '–'], ['boot', 'Boot'], ['ufer', 'Ufer']];
+const ENTRIES = [['', '–'], ...ENTRY_TYPES];
 const opt = (arr, v) => arr.map(([val, label]) => `<option value="${esc(val)}" ${val === (v || '') ? 'selected' : ''}>${esc(label)}</option>`).join('');
 const field = (name, label, val, attrs = '') =>
   `<label><span>${label}</span><input name="${name}" value="${esc(val ?? '')}" ${attrs}></label>`;
@@ -617,7 +617,7 @@ async function startWizard() {
   const [dives, sites, settings, on, gear] = await Promise.all([db.all('dives'), db.all('sites'), db.all('settings'), fieldVisibility(), gearProfiles()]);
   dives.sort(sortDives);
   const S = Object.fromEntries(settings.map((s) => [s.key, s.value]));
-  return diveWizard({ db, esc, LOGO, toast, app: $app, on, gear, dives, sites, S, askPersist });
+  return diveWizard({ db, esc, LOGO, toast, app: $app, on, gear, dives, sites, S, askPersist, makeMap, pin, L });
 }
 
 // ---------- sites ----------

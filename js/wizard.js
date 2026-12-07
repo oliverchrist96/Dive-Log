@@ -1,34 +1,41 @@
 // Guided dive logging: Schildi asks one question at a time.
-// Every answer has a fitting control (depth gauge, dial, knob, sliders, chips) and can be skipped.
+// Every answer has a fitting, thumb-friendly control and can be skipped.
 
 const SPECIES = ['Schildkröte', 'Napoleon', 'Delfine', 'Rotfeuerfisch', 'Muräne', 'Anemonenfisch', 'Rochen', 'Barrakudas',
   'Oktopus', 'Sepia', 'Drückerfisch', 'Steinfisch', 'Riffhai', 'Dugong', 'Nacktschnecke', 'Kugelfisch'];
-
 const CURRENT = [['keine', 'Keine'], ['leicht', 'Leicht'], ['mittel', 'Mittel'], ['stark', 'Stark']];
+export const ENTRY_TYPES = [['boot', 'Tauchboot'], ['zodiac', 'Schlauchboot'], ['ufer', 'Ufer / Strand'], ['steg', 'Steg']];
+const ENTRY_ART = {
+  boot: '<path d="M8 40h64l-8 14H18z"/><path d="M24 40V28h22l8 12"/><path d="M30 28v-6h8"/><path d="M4 60c6 0 6-3 12-3s6 3 12 3 6-3 12-3 6 3 12-3 6 3 12 3 6-3 12-3"/>',
+  zodiac: '<path d="M10 44h54a8 8 0 0 1 0 12H18a8 8 0 0 1-8-8z"/><path d="M64 44l6-6"/><path d="M56 44v-6h6"/><path d="M4 62c6 0 6-3 12-3s6 3 12 3 6-3 12-3 6 3 12-3 6 3 12 3 6-3 12-3"/>',
+  ufer: '<path d="M4 50c14 0 18-10 34-10s22 6 38 6"/><path d="M4 60c6 0 6-3 12-3s6 3 12 3 6-3 12-3"/><circle cx="62" cy="18" r="7"/><path d="M20 40V26m0 0c-6 0-9 3-10 6m10-6c6 0 9 3 10 6m-10-6c-2-5-6-7-9-7m9 7c2-5 6-7 9-7"/>',
+  steg: '<path d="M4 34h52"/><path d="M12 34v26M28 34v26M44 34v26"/><path d="M56 34l6-8"/><path d="M4 56c6 0 6-3 12-3s6 3 12 3 6-3 12-3 6 3 12 3 6-3 12-3 6 3 12 3"/>',
+};
 
 const fmt1 = (v) => (v == null ? '–' : (Math.round(v * 10) / 10).toLocaleString('de-DE'));
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const round = (v, step) => Math.round(v / step) * step;
+const iso = (t) => new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+const pad = (n) => String(n).padStart(2, '0');
 
-export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, sites, S, askPersist }) {
+export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, sites, S, askPersist, makeMap, pin, L }) {
   const last = dives[0];
   const maxNo = dives.reduce((m, x) => Math.max(m, x.no || 0), 0);
   const defGear = gear.list.find((g) => g.id === gear.defaultId) || gear.list[0];
-  const today = new Date().toISOString().slice(0, 10);
-  const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  const now = new Date();
   const d = {
     no: maxNo ? maxNo + 1 : Number(S.startNo) || 1,
-    date: today,
-    time: new Date().toTimeString().slice(0, 5),
+    date: iso(now),
+    time: `${pad(now.getHours())}:${pad(Math.floor(now.getMinutes() / 5) * 5)}`,
     siteId: last?.siteId || '',
     buddy: S.buddy ?? last?.buddy ?? '',
     center: last?.center || '',
     entry: last?.entry || 'boot',
     current: last?.current || 'keine',
-    airTemp: last?.airTemp ?? null,
     maxDepth: last?.maxDepth ?? 18,
     duration: last?.duration ?? 50,
     waterTemp: last?.waterTemp ?? 26,
+    airTemp: last?.airTemp ?? 28,
     visibility: last?.visibility ?? 20,
     startBar: 200,
     endBar: last?.endBar ?? 60,
@@ -38,13 +45,14 @@ export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, s
     ...(defGear ? { suit: defGear.suit, weight: defGear.weight, tank: defGear.tank, gas: defGear.gas, extra: defGear.extra, gearName: defGear.name }
       : { suit: last?.suit ?? '', weight: last?.weight ?? null, tank: last?.tank ?? 12, gas: last?.gas ?? 'Luft' }),
   };
-  let newSite = null;
+  let newSite = null; // { name, area, lat, lng }
   const touched = { water: false, air: false };
-  let weather = null; // { key, state, water, air }
+  let weather = null;
+  let review = false; // came from the summary: "Weiter" goes straight back there
 
   // Weather for the site, day and time of the dive. Only when online; the app works fine without it.
   async function loadWeather() {
-    const site = newSite ? null : sites.find((s) => s.id === d.siteId);
+    const site = newSite ? (newSite.lat != null ? { id: `new${newSite.lat},${newSite.lng}`, lat: newSite.lat, lng: newSite.lng } : null) : sites.find((s) => s.id === d.siteId);
     const key = `${site?.id}|${d.date}|${d.time}`;
     if (weather?.key === key && weather.state !== 'loading') return weather;
     if (!site || site.lat == null) return (weather = { key, state: 'nopos' });
@@ -99,61 +107,83 @@ export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, s
   const siteList = [...sites].sort((a, b) => (lastUse[b.id] || '').localeCompare(lastUse[a.id] || '') || a.name.localeCompare(b.name));
   const seen = [...new Set(dives.flatMap((x) => x.sightings || []))];
   const speciesList = [...new Set([...SPECIES, ...seen])];
+  const siteName = () => (newSite ? newSite.name : sites.find((s) => s.id === d.siteId)?.name || '');
 
   // ---------- steps ----------
   const steps = [
     {
-      key: 'date', q: 'Hey! Wann warst du tauchen?', noSkip: true,
+      key: 'date', q: 'Hey! Wann warst du tauchen?', hint: 'Wisch die Räder nach links oder rechts.', noSkip: true,
       render: () => `
-        <div class="wz-chips" data-chips="date">
-          <button data-v="${today}" class="${d.date === today ? 'on' : ''}">Heute</button>
-          <button data-v="${yesterday}" class="${d.date === yesterday ? 'on' : ''}">Gestern</button>
-        </div>
-        <div class="wz-row"><label><span>Datum</span><input type="date" id="wDate" value="${d.date}"></label>
-        ${on('time') ? `<label><span>Uhrzeit</span><input type="time" id="wTime" value="${esc(d.time)}"></label>` : ''}</div>`,
+        <p class="wz-sub">Tag</p>${wheelHtml('wDay', dayItems())}
+        ${on('time') ? `<p class="wz-sub">Stunde</p>${wheelHtml('wHour', Array.from({ length: 24 }, (_, h) => [pad(h), `${pad(h)}`]))}
+        <p class="wz-sub">Minute</p>${wheelHtml('wMin', Array.from({ length: 12 }, (_, m) => [pad(m * 5), `:${pad(m * 5)}`]))}` : ''}
+        <p class="wz-pick-date">Länger her? <label class="link">Datum wählen<input type="date" id="wDate" value="${d.date}"></label></p>`,
       bind: (el) => {
-        chips(el, 'date', (v) => { d.date = v; el.querySelector('#wDate').value = v; });
-        el.querySelector('#wDate').onchange = (e) => { d.date = e.target.value; el.querySelectorAll('[data-chips=date] button').forEach((b) => b.classList.toggle('on', b.dataset.v === d.date)); };
-        el.querySelector('#wTime')?.addEventListener('change', (e) => (d.time = e.target.value));
+        wheel(el.querySelector('#wDay'), d.date, (v) => (d.date = v));
+        if (on('time')) {
+          const [h, m] = (d.time || '10:00').split(':');
+          wheel(el.querySelector('#wHour'), h, (v) => (d.time = `${v}:${d.time.split(':')[1] || '00'}`));
+          wheel(el.querySelector('#wMin'), pad(Math.floor(+m / 5) * 5), (v) => (d.time = `${d.time.split(':')[0]}:${v}`));
+        }
+        el.querySelector('#wDate').onchange = (e) => { if (e.target.value) { d.date = e.target.value; show(index); } };
       },
-      skip: () => {},
     },
     {
-      key: 'site', q: 'Wo warst du unten?',
+      key: 'site', q: 'Wo warst du unten?', hint: 'Tipp auf einen Pin oder auf die Karte für einen neuen Platz.',
       render: () => `
-        <input type="search" id="wSiteQ" placeholder="Platz suchen …" autocomplete="off">
-        <div class="wz-list" id="wSites">${siteList.map((s) => `<button data-id="${s.id}" class="${s.id === d.siteId && !newSite ? 'on' : ''}"><b>${esc(s.name)}</b>${s.area ? `<span>${esc(s.area)}</span>` : ''}</button>`).join('')}</div>
-        <button class="btn small" id="wNew">+ Neuer Platz</button>
-        <div id="wNewBox" ${newSite ? '' : 'hidden'} class="wz-row">
-          <label><span>Name</span><input id="wNewName" value="${esc(newSite?.name || '')}" placeholder="z. B. Elphinstone"></label>
+        <div class="wz-map" id="wMap"></div>
+        <div id="wNewBox" class="wz-row" ${newSite ? '' : 'hidden'}>
+          <label><span>Name des neuen Platzes</span><input id="wNewName" value="${esc(newSite?.name || '')}" placeholder="z. B. Elphinstone"></label>
           <label><span>Gebiet</span><input id="wNewArea" value="${esc(newSite?.area || '')}" placeholder="z. B. Marsa Alam"></label>
-        </div>`,
+        </div>
+        <input type="search" id="wSiteQ" placeholder="Oder in der Liste suchen …" autocomplete="off">
+        <div class="wz-list" id="wSites">${siteList.map((s) => `<button data-id="${s.id}" class="${s.id === d.siteId && !newSite ? 'on' : ''}"><b>${esc(s.name)}</b>${s.area ? `<span>${esc(s.area)}</span>` : ''}</button>`).join('')}</div>`,
       bind: (el) => {
         const list = el.querySelector('#wSites');
-        list.onclick = (e) => {
-          const b = e.target.closest('button');
-          if (!b) return;
-          d.siteId = b.dataset.id; newSite = null;
-          el.querySelector('#wNewBox').hidden = true;
-          list.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
-          next();
+        const box = el.querySelector('#wNewBox');
+        const pick = (id) => {
+          d.siteId = id; newSite = null; box.hidden = true;
+          if (marker) { marker.remove(); marker = null; }
+          list.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.id === id));
+          setName(siteName());
         };
+        list.onclick = (e) => { const b = e.target.closest('button'); if (b) { pick(b.dataset.id); next(); } };
         el.querySelector('#wSiteQ').oninput = (e) => {
           const q = e.target.value.toLowerCase();
           list.querySelectorAll('button').forEach((b) => (b.hidden = !b.textContent.toLowerCase().includes(q)));
         };
-        el.querySelector('#wNew').onclick = () => {
-          newSite = newSite || { name: el.querySelector('#wSiteQ').value.trim(), area: '' };
-          el.querySelector('#wNewBox').hidden = false;
-          el.querySelector('#wNewName').value = newSite.name;
-          list.querySelectorAll('button').forEach((x) => x.classList.remove('on'));
-          el.querySelector('#wNewName').focus();
-        };
-        el.querySelector('#wNewName').oninput = (e) => (newSite.name = e.target.value);
+        el.querySelector('#wNewName').oninput = (e) => { newSite.name = e.target.value; setName(newSite.name); };
         el.querySelector('#wNewArea').oninput = (e) => (newSite.area = e.target.value);
+        // Map: existing sites as pins, tap anywhere for a new site.
+        let marker = null;
+        const placed = sites.filter((s) => s.lat != null);
+        const cur = newSite?.lat != null ? [newSite.lat, newSite.lng] : (() => { const s = sites.find((x) => x.id === d.siteId); return s?.lat != null ? [s.lat, s.lng] : null; })();
+        const map = makeMap(el.querySelector('#wMap'), cur || [27.2, 33.9], cur ? 11 : 7);
+        placed.forEach((s) => L.marker([s.lat, s.lng], { icon: pin(s.name, s.id === d.siteId && !newSite) }).addTo(map).on('click', () => { pick(s.id); toast(s.name); }));
+        const setNew = (ll) => {
+          newSite = { name: newSite?.name || '', area: newSite?.area || '', lat: ll.lat, lng: ll.lng };
+          d.siteId = '';
+          if (marker) marker.setLatLng(ll); else marker = L.marker(ll, { icon: pin(null, true), draggable: true }).addTo(map).on('dragend', (e) => setNew(e.target.getLatLng()));
+          box.hidden = false;
+          list.querySelectorAll('button').forEach((x) => x.classList.remove('on'));
+          el.querySelector('#wNewName').focus({ preventScroll: true });
+        };
+        if (newSite?.lat != null) setNew({ lat: newSite.lat, lng: newSite.lng });
+        map.on('click', (e) => setNew(e.latlng));
+        setTimeout(() => map.invalidateSize(), 60);
       },
       done: () => (newSite && !newSite.name.trim() ? 'Wie heißt der neue Platz?' : null),
       skip: () => { d.siteId = ''; newSite = null; },
+      sum: () => esc(siteName()),
+      label: 'Platz',
+    },
+    on('entry') && {
+      key: 'entry', q: 'Wie bist du ins Wasser gekommen?',
+      render: () => `<div class="wz-entry" data-chips="entry">${ENTRY_TYPES.map(([v, l]) => `<button data-v="${v}" class="${d.entry === v ? 'on' : ''}"><svg viewBox="0 0 80 66">${ENTRY_ART[v]}</svg><span>${l}</span></button>`).join('')}</div>`,
+      bind: (el) => chips(el, 'entry', (v) => { d.entry = v; setTimeout(next, 250); }),
+      skip: () => (d.entry = ''),
+      sum: () => ENTRY_TYPES.find((e) => e[0] === d.entry)?.[1] || '',
+      label: 'Einstieg',
     },
     on('maxDepth') && {
       key: 'maxDepth', q: 'Wie tief bist du gekommen?', hint: 'Zieh die Schildkröte nach oben oder unten.',
@@ -175,89 +205,108 @@ export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, s
         paint();
       },
       skip: () => (d.maxDepth = null),
+      sum: () => (d.maxDepth != null ? `${fmt1(d.maxDepth)} m` : ''),
+      label: 'Tiefe',
     },
     on('duration') && {
-      key: 'duration', q: 'Und wie lange warst du unten?', hint: 'Fahr mit dem Finger um den Ring. Eine Runde sind 90 Minuten.',
-      render: () => `<div class="wz-dial" id="wDial">${ringSvg()}<div class="center"><b id="wDurVal"></b><span>Minuten</span></div></div>
-        <div class="wz-value"><button class="step" data-d="-1">−</button><span class="muted">1 min</span><button class="step" data-d="1">+</button></div>`,
+      key: 'duration', q: 'Und wie lange warst du unten?', hint: 'Schieb den Punkt mit dem Daumen auf dem Bogen hoch oder runter.',
+      render: () => `<div class="wz-quarter" id="wQuarter">
+          <div class="val"><b id="wDurVal"></b><span>Minuten</span></div>
+          ${quarterSvg()}
+        </div>
+        <div class="wz-value small"><button class="step" data-d="-1">−</button><span class="muted">1 min</span><button class="step" data-d="1">+</button></div>`,
       bind: (el) => {
-        const dial = el.querySelector('#wDial');
+        const q = el.querySelector('#wQuarter');
         const paint = () => {
-          setRing(dial, Math.min(d.duration, 90) / 90);
+          setQuarter(q, clamp(d.duration, 0, QMAX) / QMAX);
           el.querySelector('#wDurVal').textContent = d.duration;
         };
-        drag(dial, (x, y, r) => {
-          const a = angle(x, y, r);
-          // Don't jump across 12 o'clock: clamp at 0 or 90.
-          if (d.duration > 75 && a < 0.15) d.duration = 90;
-          else if (d.duration < 15 && a > 0.85) d.duration = 0;
-          else d.duration = Math.round(a * 90);
+        drag(q, (x, y, r) => {
+          // Angle around the bottom-right corner: 0 = pointing left, 1 = pointing up.
+          const a = Math.atan2(r.bottom - y, r.right - x) / (Math.PI / 2);
+          d.duration = Math.round(clamp(a, 0, 1) * QMAX);
           paint();
         });
         steppers(el, (s) => { d.duration = clamp(d.duration + s, 0, 240); paint(); });
         paint();
       },
       skip: () => (d.duration = null),
+      sum: () => (d.duration != null ? `${d.duration} min` : ''),
+      label: 'Dauer',
     },
     (on('waterTemp') || on('airTemp')) && {
-      key: 'temps', q: on('waterTemp') ? 'Wie warm war das Wasser?' : 'Wie warm war es draußen?', hint: on('waterTemp') ? 'Dreh den Regler.' : '',
+      key: 'temps', q: on('waterTemp') && on('airTemp') ? 'Wie warm war das Wasser, und wie warm die Luft?' : on('waterTemp') ? 'Wie warm war das Wasser?' : 'Wie warm war die Luft?',
+      hint: 'Schieb die Regler hoch oder runter.',
       render: () => `<div class="wz-weather" id="wWx"></div>
-        ${on('waterTemp') ? `<div class="wz-knob" id="wKnob">
-          <svg viewBox="0 0 200 200"><path d="${arcPath(100, 100, 86, -135, 135)}" class="track"/><path id="wKArc" class="arc"/>
-          ${[16, 20, 24, 28, 32].map((t) => { const a = ((t - 14) / 20) * 270 - 135; const [x, y] = polar(100, 100, 70, a); return `<text x="${x}" y="${y + 4}">${t}</text>`; }).join('')}</svg>
-          <div class="cap" id="wKCap"><i></i></div>
-        </div>
-        <div class="wz-value"><button class="step" data-d="-0.5">−</button><b id="wTVal"></b><button class="step" data-d="0.5">+</button></div>` : ''}
-        ${on('airTemp') ? `<label class="wz-air"><span>Luft <b id="wAVal"></b></span><input type="range" class="wz-range" id="wAir" min="5" max="45" step="1" value="${d.airTemp ?? 28}"></label>` : ''}`,
+        <div class="wz-thermos">
+          ${on('waterTemp') ? thermoHtml('water', 'Wasser', '<path d="M2 15c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/><path d="M2 19c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/><path d="M12 3c-2 3-4 5-4 7a4 4 0 0 0 8 0c0-2-2-4-4-7z"/>', TW) : ''}
+          ${on('airTemp') ? thermoHtml('air', 'Luft', '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', TA) : ''}
+        </div>`,
       bind: (el) => {
         const paint = () => {
-          if (on('waterTemp')) {
-            const a = ((clamp(d.waterTemp, 14, 34) - 14) / 20) * 270 - 135;
-            el.querySelector('#wKCap').style.transform = `rotate(${a}deg)`;
-            el.querySelector('#wKArc').setAttribute('d', arcPath(100, 100, 86, -135, a));
-            el.querySelector('#wTVal').textContent = `${fmt1(d.waterTemp)} °C`;
-          }
-          if (on('airTemp')) {
-            el.querySelector('#wAir').value = d.airTemp ?? 28;
-            el.querySelector('#wAVal').textContent = d.airTemp == null ? '–' : `${fmt1(d.airTemp)} °C`;
-          }
+          if (on('waterTemp')) setThermo(el, 'water', d.waterTemp, TW);
+          if (on('airTemp')) setThermo(el, 'air', d.airTemp, TA);
         };
-        const knob = el.querySelector('#wKnob');
-        if (knob) {
-          drag(knob, (x, y, r) => {
-            let deg = angle(x, y, r) * 360;
-            if (deg > 180) deg -= 360;
-            deg = clamp(deg, -135, 135);
-            d.waterTemp = round(14 + ((deg + 135) / 270) * 20, 0.5);
-            touched.water = true;
-            paint();
-          });
-          steppers(el, (s) => { d.waterTemp = clamp(d.waterTemp + s, 0, 40); touched.water = true; paint(); });
-        }
-        el.querySelector('#wAir')?.addEventListener('input', (e) => { d.airTemp = +e.target.value; touched.air = true; paint(); });
+        const bindT = (k, R, field, flag, step) => {
+          const t = el.querySelector(`[data-thermo=${k}] .track`);
+          if (!t) return;
+          drag(t, (x, y, r) => { d[field] = round(R[0] + clamp((r.bottom - y) / r.height, 0, 1) * (R[1] - R[0]), step); touched[flag] = true; paint(); });
+          el.querySelectorAll(`[data-thermo=${k}] .step`).forEach((b) => (b.onclick = () => { d[field] = clamp(round((d[field] ?? R[0]) + +b.dataset.d, step), R[0], R[1]); touched[flag] = true; paint(); }));
+        };
+        bindT('water', TW, 'waterTemp', 'water', 0.5);
+        bindT('air', TA, 'airTemp', 'air', 1);
         paint();
         weatherInto(el.querySelector('#wWx'), paint);
       },
       skip: () => { d.waterTemp = null; d.airTemp = null; },
+      sum: () => [d.waterTemp != null && on('waterTemp') ? `Wasser ${fmt1(d.waterTemp)} °C` : '', d.airTemp != null && on('airTemp') ? `Luft ${fmt1(d.airTemp)} °C` : ''].filter(Boolean).join(' · '),
+      label: 'Temperatur',
+    },
+    on('current') && {
+      key: 'current', q: 'Gab es Strömung?', hint: 'Schieb mich nach rechts, je stärker sie war.',
+      render: () => `<div class="wz-flow" id="wFlow">${Array.from({ length: 14 }, (_, i) => `<i style="top:${6 + ((i * 37) % 88)}%;animation-delay:-${(i * 0.37) % 1.6}s;width:${30 + ((i * 23) % 50)}px"></i>`).join('')}<div class="wz-flow-turtle">${LOGO}</div></div>
+        <div class="wz-track" id="wTrack"><div class="rail"></div><div class="knob" id="wCurKnob">${LOGO}</div></div>
+        <div class="wz-stops">${CURRENT.map(([, l], i) => `<button data-i="${i}">${l}</button>`).join('')}</div>`,
+      bind: (el) => {
+        let pos = Math.max(0, CURRENT.findIndex((c) => c[0] === d.current));
+        const paint = (p, snap = true) => {
+          el.querySelector('#wCurKnob').style.left = `${(snap ? pos / 3 : p) * 100}%`;
+          el.querySelector('#wFlow').dataset.level = pos;
+          el.querySelectorAll('.wz-stops button').forEach((b) => b.classList.toggle('on', +b.dataset.i === pos));
+          d.current = CURRENT[pos][0];
+        };
+        drag(el.querySelector('#wTrack'), (x, y, r) => { const p = clamp((x - r.left) / r.width, 0, 1); pos = Math.round(p * 3); paint(p, false); });
+        el.querySelector('#wTrack').addEventListener('pointerup', () => paint());
+        el.querySelector('.wz-stops').onclick = (e) => { const b = e.target.closest('button'); if (b) { pos = +b.dataset.i; paint(); } };
+        paint();
+      },
+      skip: () => (d.current = ''),
+      sum: () => CURRENT.find((c) => c[0] === d.current)?.[1] || '',
+      label: 'Strömung',
     },
     on('visibility') && {
-      key: 'visibility', q: 'Wie weit konntest du sehen?',
-      render: () => `<div class="wz-vis" id="wVis"><div class="fog" id="wFog"></div>${LOGO}</div>
+      key: 'visibility', q: 'Wie weit konntest du sehen?', hint: 'Schieb den Regler, bis es so aussieht wie unter Wasser.',
+      render: () => `${maskSvg()}
         <input type="range" class="wz-range" id="wVisR" min="0" max="40" step="1" value="${d.visibility}">
         <div class="wz-value"><b id="wVVal"></b></div>`,
       bind: (el) => {
         const paint = () => {
-          el.querySelector('#wVVal').textContent = `${d.visibility}${d.visibility >= 40 ? '+' : ''} m`;
-          el.querySelector('#wFog').style.opacity = 1 - d.visibility / 45;
+          const v = d.visibility;
+          el.querySelector('#wVVal').textContent = `${v}${v >= 40 ? '+' : ''} m`;
+          el.querySelector('#vFog').setAttribute('opacity', (0.92 - (v / 40) * 0.85).toFixed(2));
+          el.querySelector('#vFar').setAttribute('opacity', clamp((v - 15) / 15, 0, 1).toFixed(2));
+          el.querySelector('#vMid').setAttribute('opacity', clamp((v - 5) / 10, 0, 1).toFixed(2));
         };
         el.querySelector('#wVisR').oninput = (e) => { d.visibility = +e.target.value; paint(); };
         paint();
       },
       skip: () => (d.visibility = null),
+      sum: () => (d.visibility != null ? `${d.visibility} m` : ''),
+      label: 'Sicht',
     },
     on('pressure') && {
       key: 'pressure', q: 'Wie viel Luft hattest du am Anfang und am Ende?',
-      render: () => `<div class="wz-tank"><div class="tank"><i id="wTankEnd"></i><i id="wTankUsed"></i></div>
+      render: () => `<div class="wz-tank"><div class="tankwrap"><svg class="valve" viewBox="0 0 70 44"><rect x="27" y="14" width="16" height="30" rx="2"/><rect x="19" y="4" width="32" height="10" rx="5"/><rect x="43" y="22" width="16" height="10" rx="3"/></svg><div class="tank"><i id="wTankEnd"></i><i id="wTankUsed"></i></div></div>
         <div class="wz-sliders">
           <label><span>Start <b id="wSB"></b></span><input type="range" class="wz-range" id="wStart" min="100" max="300" step="5" value="${d.startBar}"></label>
           <label><span>Ende <b id="wEB"></b></span><input type="range" class="wz-range" id="wEnd" min="0" max="300" step="5" value="${d.endBar}"></label>
@@ -279,38 +328,8 @@ export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, s
         paint();
       },
       skip: () => { d.startBar = null; d.endBar = null; },
-    },
-    on('entry') && {
-      key: 'entry', q: 'Wie bist du ins Wasser gekommen?',
-      render: () => `<div class="wz-chips big" data-chips="entry">${[['boot', 'Vom Boot'], ['ufer', 'Vom Ufer']].map(([v, l]) => `<button data-v="${v}" class="${d.entry === v ? 'on' : ''}">${l}</button>`).join('')}</div>`,
-      bind: (el) => chips(el, 'entry', (v) => { d.entry = v; setTimeout(next, 250); }),
-      skip: () => (d.entry = ''),
-    },
-    on('current') && {
-      key: 'current', q: 'Gab es Strömung?', hint: 'Schieb mich nach rechts, je stärker sie war.',
-      render: () => `<div class="wz-flow" id="wFlow">${Array.from({ length: 14 }, (_, i) => `<i style="top:${6 + ((i * 37) % 88)}%;animation-delay:-${(i * 0.37) % 1.6}s;width:${30 + ((i * 23) % 50)}px"></i>`).join('')}<div class="wz-flow-turtle">${LOGO}</div></div>
-        <div class="wz-track" id="wTrack"><div class="rail"></div><div class="knob" id="wCurKnob">${LOGO}</div></div>
-        <div class="wz-stops">${CURRENT.map(([v, l], i) => `<button data-i="${i}">${l}</button>`).join('')}</div>`,
-      bind: (el) => {
-        let pos = Math.max(0, CURRENT.findIndex((c) => c[0] === d.current));
-        const paint = (p = pos, snap = true) => {
-          const x = snap ? pos / 3 : p;
-          el.querySelector('#wCurKnob').style.left = `${x * 100}%`;
-          const flow = el.querySelector('#wFlow');
-          flow.dataset.level = pos;
-          el.querySelectorAll('.wz-stops button').forEach((b) => b.classList.toggle('on', +b.dataset.i === pos));
-          d.current = CURRENT[pos][0];
-        };
-        drag(el.querySelector('#wTrack'), (x, y, r) => {
-          const p = clamp((x - r.left) / r.width, 0, 1);
-          pos = Math.round(p * 3);
-          paint(p, false);
-        });
-        el.querySelector('#wTrack').addEventListener('pointerup', () => paint());
-        el.querySelector('.wz-stops').onclick = (e) => { const b = e.target.closest('button'); if (b) { pos = +b.dataset.i; paint(); } };
-        paint();
-      },
-      skip: () => (d.current = ''),
+      sum: () => (d.startBar != null ? `${d.startBar} → ${d.endBar} bar` : ''),
+      label: 'Flasche',
     },
     (on('buddy') || on('center')) && {
       key: 'people', q: 'Mit wem warst du unterwegs?',
@@ -322,6 +341,8 @@ export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, s
         el.querySelector('#wCenter')?.addEventListener('input', (e) => (d.center = e.target.value));
       },
       skip: () => { d.buddy = ''; d.center = ''; },
+      sum: () => esc([d.buddy, d.center].filter(Boolean).join(' · ')),
+      label: 'Buddy & Basis',
     },
     on('gear') && gear.list.length > 1 && {
       key: 'gear', q: 'Welche Ausrüstung hattest du an?',
@@ -331,14 +352,15 @@ export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, s
         Object.assign(d, { suit: g.suit, weight: g.weight, tank: g.tank, gas: g.gas, extra: g.extra, gearName: g.name });
       }),
       skip: () => {},
+      sum: () => esc(d.gearName || ''),
+      label: 'Ausrüstung',
     },
     on('sightings') && {
       key: 'sightings', q: 'Was hast du gesehen?', hint: 'Tipp alles an, was dabei war.',
       render: () => `<div class="wz-chips multi" id="wSpecies">${speciesList.map((s) => `<button data-v="${esc(s)}" class="${d.sightings.includes(s) ? 'on' : ''}">${esc(s)}</button>`).join('')}</div>
         <div class="wz-add"><input id="wSpAdd" placeholder="Noch was anderes …"><button class="btn small" id="wSpBtn">Dazu</button></div>`,
       bind: (el) => {
-        const box = el.querySelector('#wSpecies');
-        box.onclick = (e) => {
+        el.querySelector('#wSpecies').onclick = (e) => {
           const b = e.target.closest('button');
           if (!b) return;
           const v = b.dataset.v;
@@ -356,6 +378,8 @@ export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, s
         el.querySelector('#wSpAdd').onkeydown = (e) => e.key === 'Enter' && add();
       },
       skip: () => (d.sightings = []),
+      sum: () => esc(d.sightings.join(', ')),
+      label: 'Gesehen',
     },
     on('rating') && {
       key: 'rating', q: 'Und? Wie war der Tauchgang?',
@@ -371,31 +395,34 @@ export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, s
         paint();
       },
       skip: () => (d.rating = 0),
+      sum: () => (d.rating ? '★'.repeat(d.rating) : ''),
+      label: 'Bewertung',
     },
     on('notes') && {
       key: 'notes', q: 'Magst du noch was dazu aufschreiben?',
       render: () => `<textarea id="wNotes" rows="5" placeholder="Was war besonders?">${esc(d.notes)}</textarea>`,
       bind: (el) => (el.querySelector('#wNotes').oninput = (e) => (d.notes = e.target.value)),
       skip: () => (d.notes = ''),
+      sum: () => esc(d.notes.length > 40 ? d.notes.slice(0, 40) + ' …' : d.notes),
+      label: 'Notizen',
     },
     {
-      key: 'summary', q: 'Super, das war’s! Passt alles so?', noSkip: true, final: true,
-      render: () => {
-        const site = newSite ? newSite.name : sites.find((s) => s.id === d.siteId)?.name;
-        const row = (k, v) => (v == null || v === '' ? '' : `<dt>${k}</dt><dd>${v}</dd>`);
-        const cur = { keine: 'Keine', leicht: 'Leicht', mittel: 'Mittel', stark: 'Stark' };
-        return `<dl class="kv card wz-sum">
-          ${row('Nr.', d.no)}${row('Datum', new Date(d.date).toLocaleDateString('de-DE'))}${row('Platz', esc(site || ''))}
-          ${row('Tiefe', d.maxDepth != null ? fmt1(d.maxDepth) + ' m' : '')}${row('Dauer', d.duration != null ? d.duration + ' min' : '')}
-          ${row('Wasser', d.waterTemp != null ? fmt1(d.waterTemp) + ' °C' : '')}${row('Luft', d.airTemp != null && on('airTemp') ? fmt1(d.airTemp) + ' °C' : '')}${row('Sicht', d.visibility != null ? d.visibility + ' m' : '')}
-          ${row('Flasche', d.startBar != null ? `${d.startBar} → ${d.endBar} bar` : '')}${row('Einstieg', d.entry === 'boot' ? 'Boot' : d.entry === 'ufer' ? 'Ufer' : '')}
-          ${row('Strömung', cur[d.current] || '')}${row('Buddy', esc(d.buddy))}${row('Basis', esc(d.center))}
-          ${row('Gesehen', esc(d.sightings.join(', ')))}${row('Bewertung', d.rating ? '★'.repeat(d.rating) : '')}
-        </dl>`;
+      key: 'summary', q: 'Super, das war’s! Passt alles so?', hint: 'Tipp auf eine Zeile, um sie zu ändern.', noSkip: true, final: true,
+      render: () => `<div class="card wz-sum">
+          <button data-k="date"><span>Datum</span><b>${new Date(d.date).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}${on('time') && d.time ? `, ${esc(d.time)}` : ''}</b><i>›</i></button>
+          ${steps.filter((s) => s.sum).map((s) => `<button data-k="${s.key}"><span>${s.label}</span><b>${s.sum() || '<em>–</em>'}</b><i>›</i></button>`).join('')}
+        </div>`,
+      bind: (el) => {
+        el.querySelector('.wz-sum').onclick = (e) => {
+          const b = e.target.closest('button');
+          if (!b) return;
+          review = true;
+          show(steps.findIndex((s) => s.key === b.dataset.k));
+        };
       },
-      bind: () => {},
     },
   ].filter(Boolean);
+  const SUMMARY = steps.length - 1;
 
   // ---------- helpers ----------
   function chips(el, name, onPick) {
@@ -409,10 +436,10 @@ export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, s
     };
   }
   function steppers(el, onStep) {
-    el.querySelectorAll('.step').forEach((b) => (b.onclick = () => onStep(+b.dataset.d)));
+    el.querySelectorAll('.wz-value .step').forEach((b) => (b.onclick = () => onStep(+b.dataset.d)));
   }
   function drag(target, onMove) {
-    const move = (e) => { const r = target.getBoundingClientRect(); onMove(e.clientX, e.clientY, r); };
+    const move = (e) => onMove(e.clientX, e.clientY, target.getBoundingClientRect());
     target.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       target.setPointerCapture(e.pointerId);
@@ -422,21 +449,57 @@ export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, s
     target.addEventListener('pointerup', () => (target.onpointermove = null));
     target.addEventListener('pointercancel', () => (target.onpointermove = null));
   }
+  function dayItems() {
+    const days = [];
+    const wd = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+    for (let i = -120; i <= 1; i++) {
+      const t = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
+      const v = iso(t);
+      days.push([v, i === 0 ? '<small>Heute</small>' + t.getDate() + '.' : i === -1 ? '<small>Gestern</small>' + t.getDate() + '.' : `<small>${wd[t.getDay()]}</small>${t.getDate()}.${t.getMonth() + 1}.`]);
+    }
+    if (!days.some((x) => x[0] === d.date)) days.unshift([d.date, `<small>${new Date(d.date).getFullYear()}</small>${new Date(d.date).getDate()}.${new Date(d.date).getMonth() + 1}.`]);
+    return days;
+  }
+  function wheelHtml(id, items) {
+    return `<div class="wz-wheel" id="${id}"><div class="strip">${items.map(([v, l]) => `<button data-v="${v}">${l}</button>`).join('')}</div></div>`;
+  }
+  function wheel(el, value, onPick) {
+    const strip = el.querySelector('.strip');
+    const items = [...strip.children];
+    let idx = Math.max(0, items.findIndex((b) => b.dataset.v === value));
+    const mark = () => items.forEach((b, i) => b.classList.toggle('on', i === idx));
+    const centerOn = (i, smooth) => strip.scrollTo({ left: items[i].offsetLeft - strip.clientWidth / 2 + items[i].offsetWidth / 2, behavior: smooth ? 'smooth' : 'auto' });
+    requestAnimationFrame(() => centerOn(idx, false));
+    mark();
+    let t;
+    strip.addEventListener('scroll', () => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        const mid = strip.scrollLeft + strip.clientWidth / 2;
+        let best = 0, dist = Infinity;
+        items.forEach((b, i) => { const c = b.offsetLeft + b.offsetWidth / 2; if (Math.abs(c - mid) < dist) { dist = Math.abs(c - mid); best = i; } });
+        if (best !== idx) { idx = best; mark(); onPick(items[idx].dataset.v); }
+      }, 90);
+    });
+    strip.onclick = (e) => { const b = e.target.closest('button'); if (b) { idx = items.indexOf(b); mark(); onPick(b.dataset.v); centerOn(idx, true); } };
+  }
 
   // ---------- flow ----------
   let index = 0;
   app.innerHTML = `
     <div class="wz">
-      <header class="bar"><button class="back" id="wBack"></button><a class="btn small ghost" href="#/dive/new/form">Formular</a></header>
+      <header class="bar"><button class="back" id="wCancel">Abbrechen</button><a class="btn small ghost" href="#/dive/new/form">Formular</a></header>
       <div class="wz-prog"><i id="wProg"></i></div>
       <div class="wz-talk"><div class="wz-turtle">${LOGO}</div><div class="wz-bubble"><p id="wQ"></p><span id="wHint"></span></div></div>
       <div class="wz-body" id="wBody"></div>
       <div class="wz-nav">
+        <button class="btn wz-back" id="wBack" aria-label="Zurück">‹</button>
         <button class="btn" id="wSkip">Überspringen</button>
         <button class="btn primary" id="wNext">Weiter</button>
       </div>
     </div>`;
   const $ = (s) => app.querySelector(s);
+  const setName = () => {};
 
   function show(i) {
     index = i;
@@ -444,30 +507,33 @@ export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, s
     $('#wQ').textContent = s.q;
     $('#wHint').textContent = s.hint || '';
     $('#wProg').style.width = `${((i + 1) / steps.length) * 100}%`;
-    $('#wBack').innerHTML = i === 0 ? 'Abbrechen' : '‹ Zurück';
+    $('#wBack').disabled = i === 0;
+    $('#wBack').style.visibility = review && !s.final ? 'hidden' : 'visible';
     $('#wSkip').style.visibility = s.noSkip ? 'hidden' : 'visible';
-    $('#wNext').textContent = s.final ? 'Speichern' : 'Weiter';
+    $('#wNext').textContent = s.final ? 'Speichern' : review ? 'Zur Übersicht' : 'Weiter';
     const body = $('#wBody');
     body.innerHTML = s.render();
     body.classList.remove('in');
     void body.offsetWidth;
     body.classList.add('in');
     s.bind(body);
+    document.getElementById('scroller')?.scrollTo(0, 0);
   }
   function next() {
     const s = steps[index];
     const problem = s.done?.();
     if (problem) return toast(problem);
     if (s.final) return save();
-    show(index + 1);
+    show(review ? SUMMARY : index + 1);
   }
   $('#wNext').onclick = next;
-  $('#wSkip').onclick = () => { steps[index].skip?.(); show(index + 1); };
-  $('#wBack').onclick = () => (index === 0 ? (location.hash = '#/') : show(index - 1));
+  $('#wSkip').onclick = () => { steps[index].skip?.(); show(review ? SUMMARY : index + 1); };
+  $('#wBack').onclick = () => index > 0 && show(index - 1);
+  $('#wCancel').onclick = () => (location.hash = '#/');
 
   async function save() {
     if (newSite) {
-      const site = { id: db.uid(), name: newSite.name.trim(), area: newSite.area.trim(), lat: null, lng: null, notes: '' };
+      const site = { id: db.uid(), name: newSite.name.trim(), area: (newSite.area || '').trim(), lat: newSite.lat ?? null, lng: newSite.lng ?? null, notes: '' };
       await db.put('sites', site);
       d.siteId = site.id;
     }
@@ -475,9 +541,10 @@ export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, s
     if (!on('pressure')) { delete out.startBar; delete out.endBar; }
     if (!on('airTemp')) delete out.airTemp;
     if (!on('current')) delete out.current;
+    if (!on('time')) delete out.time;
     await db.put('dives', out);
     askPersist();
-    toast('Gespeichert. Danke für’s Erzählen!');
+    toast('Gespeichert. Danke fürs Erzählen!');
     location.hash = `#/dive/${out.id}`;
   }
 
@@ -485,37 +552,78 @@ export async function diveWizard({ db, esc, LOGO, toast, app, on, gear, dives, s
 }
 
 // ---------- drawing helpers ----------
-function polar(cx, cy, r, deg) {
-  const a = ((deg - 90) * Math.PI) / 180;
-  return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+const TW = [10, 35]; // water °C
+const TA = [-10, 45]; // air °C
+const QMAX = 90; // minutes on the quarter wheel
+
+function thermoHtml(k, label, ic, R) {
+  const ticks = [];
+  for (let t = Math.ceil(R[0] / 5) * 5; t <= R[1]; t += 5) ticks.push(`<span style="bottom:${((t - R[0]) / (R[1] - R[0])) * 100}%">${t}°</span>`);
+  return `<div class="wz-thermo ${k}" data-thermo="${k}">
+    <div class="head"><svg viewBox="0 0 24 24" class="ic">${ic}</svg><span>${label}</span></div>
+    <b class="tval"></b>
+    <div class="body"><div class="ticks">${ticks.join('')}</div><div class="track"><i class="fill"></i><i class="thumb"></i></div></div>
+    <div class="steps"><button class="step" data-d="-${k === 'air' ? 1 : 0.5}">−</button><button class="step" data-d="${k === 'air' ? 1 : 0.5}">+</button></div>
+  </div>`;
 }
-function arcPath(cx, cy, r, from, to) {
-  const [x1, y1] = polar(cx, cy, r, from);
-  const [x2, y2] = polar(cx, cy, r, to);
-  const large = Math.abs(to - from) > 180 ? 1 : 0;
-  return `M${x1} ${y1} A${r} ${r} 0 ${large} 1 ${x2} ${y2}`;
+function setThermo(el, k, v, R) {
+  const box = el.querySelector(`[data-thermo=${k}]`);
+  const p = v == null ? 0 : clamp((v - R[0]) / (R[1] - R[0]), 0, 1);
+  box.querySelector('.fill').style.height = `${p * 100}%`;
+  box.querySelector('.thumb').style.bottom = `${p * 100}%`;
+  box.querySelector('.tval').textContent = v == null ? '–' : `${fmt1(v)} °C`;
 }
-// Clockwise angle from 12 o'clock, 0..1
-function angle(x, y, r) {
-  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-  const a = Math.atan2(x - cx, -(y - cy));
-  return (a < 0 ? a + 2 * Math.PI : a) / (2 * Math.PI);
+
+// Quarter wheel in the bottom-right corner, sized for a right thumb.
+function quarterSvg() {
+  const R = 230, cx = 280, cy = 280;
+  const pt = (f, r = R) => [cx - r * Math.cos(f * Math.PI / 2), cy - r * Math.sin(f * Math.PI / 2)];
+  const ticks = [];
+  for (let m = 0; m <= QMAX; m += 5) {
+    const [x1, y1] = pt(m / QMAX, R + 18);
+    const [x2, y2] = pt(m / QMAX, R + (m % 15 ? 26 : 32));
+    ticks.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
+    if (m % 15 === 0) { const [tx, ty] = pt(m / QMAX, R - 30); ticks.push(`<text x="${tx}" y="${ty + 4}">${m}</text>`); }
+  }
+  const [sx, sy] = pt(0), [ex, ey] = pt(1);
+  return `<svg viewBox="0 0 280 280" preserveAspectRatio="xMaxYMax meet">
+    <path class="track" d="M${sx} ${sy} A${R} ${R} 0 0 1 ${ex} ${ey}"/>
+    <path class="arc" id="qArc"/>
+    <g class="ticks">${ticks.join('')}</g>
+    <circle class="thumb" id="qThumb" r="20"/>
+  </svg>`;
 }
-function ringSvg() {
-  const ticks = Array.from({ length: 18 }, (_, i) => {
-    const [x1, y1] = polar(100, 100, 94, i * 20);
-    const [x2, y2] = polar(100, 100, i % 3 ? 90 : 86, i * 20);
-    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
-  }).join('');
-  const labels = [0, 15, 30, 45, 60, 75].map((m, i) => { const [x, y] = polar(100, 100, 66, i * 60); return `<text x="${x}" y="${y + 4}">${m}</text>`; }).join('');
-  return `<svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="80" class="track"/><path class="arc" id="wRing"/><circle r="9" class="thumb" id="wThumb"/><g class="ticks">${ticks}</g>${labels}</svg>`;
-}
-function setRing(dial, frac) {
-  const deg = frac * 360;
-  const ring = dial.querySelector('#wRing');
-  ring.setAttribute('d', deg < 0.5 ? '' : arcPath(100, 100, 80, 0, Math.min(deg, 359.9)));
-  const [x, y] = polar(100, 100, 80, deg);
-  const t = dial.querySelector('#wThumb');
+function setQuarter(el, f) {
+  const R = 230, cx = 280, cy = 280;
+  const pt = (g) => [cx - R * Math.cos(g * Math.PI / 2), cy - R * Math.sin(g * Math.PI / 2)];
+  const [sx, sy] = pt(0), [x, y] = pt(f);
+  el.querySelector('#qArc').setAttribute('d', f < 0.003 ? '' : `M${sx} ${sy} A${R} ${R} 0 0 1 ${x} ${y}`);
+  const t = el.querySelector('#qThumb');
   t.setAttribute('cx', x);
   t.setAttribute('cy', y);
+}
+
+// The view through a dive mask: reef, corals and fish fade with visibility.
+function maskSvg() {
+  const fish = (x, y, s, c) => `<path transform="translate(${x} ${y}) scale(${s})" fill="${c}" d="M0 0c8-8 22-8 30 0-8 8-22 8-30 0zM30 0l10-7v14z"/>`;
+  return `<svg class="wz-mask" viewBox="0 0 320 190">
+    <defs>
+      <clipPath id="mClip"><path d="M30 30h260a22 22 0 0 1 22 22v62a34 34 0 0 1-34 34h-84l-12-20a12 12 0 0 0-20 0l-12 20H42A34 34 0 0 1 8 114V52a22 22 0 0 1 22-22z"/></clipPath>
+      <linearGradient id="mSea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2aa3a4"/><stop offset="1" stop-color="#0b4a5a"/></linearGradient>
+    </defs>
+    <g clip-path="url(#mClip)">
+      <rect width="320" height="190" fill="url(#mSea)"/>
+      <g id="vFar" fill="#0f5f6b">${fish(220, 70, 0.5, '#0f5f6b')}${fish(250, 58, 0.4, '#0f5f6b')}${fish(70, 62, 0.45, '#0f5f6b')}
+        <path d="M0 130c30-14 50-10 70-20s40-4 60 2 60-14 90-8 70 6 100-4v80H0z" fill="#0e5664"/></g>
+      <g id="vMid">${fish(150, 92, 0.75, '#ffd166')}${fish(110, 105, 0.6, '#f4a259')}
+        <path d="M0 150c20-10 40-6 60-14s30 4 50 0 40-16 70-10 50 12 80 4 40-6 60-2v60H0z" fill="#0b4652"/></g>
+      ${fish(40, 128, 1, '#ffd166')}${fish(232, 120, 0.9, '#8be0c5')}
+      <g fill="#3b7a57"><path d="M18 190c0-30 6-44 14-56 4 14 2 26 8 34 2-18 10-26 16-30-2 20 2 36 0 52z"/><path d="M262 190c2-24 8-40 16-48 2 12 0 22 6 28 4-14 10-20 18-22-6 16-4 30-6 42z"/></g>
+      <g fill="#e07a5f" opacity=".85"><circle cx="90" cy="178" r="10"/><circle cx="104" cy="182" r="8"/><circle cx="214" cy="180" r="11"/></g>
+      <rect id="vFog" width="320" height="190" fill="#6d9a98"/>
+    </g>
+    <path d="M30 30h260a22 22 0 0 1 22 22v62a34 34 0 0 1-34 34h-84l-12-20a12 12 0 0 0-20 0l-12 20H42A34 34 0 0 1 8 114V52a22 22 0 0 1 22-22z" fill="none" stroke="#1c1c1e" stroke-width="10"/>
+    <path d="M30 30h260a22 22 0 0 1 22 22v62a34 34 0 0 1-34 34h-84l-12-20a12 12 0 0 0-20 0l-12 20H42A34 34 0 0 1 8 114V52a22 22 0 0 1 22-22z" fill="none" stroke="#4cc38a" stroke-width="2.5" opacity=".7"/>
+    <path d="M60 44c30-6 60-6 80-2" stroke="#fff" stroke-opacity=".25" stroke-width="5" fill="none" stroke-linecap="round"/>
+  </svg>`;
 }
