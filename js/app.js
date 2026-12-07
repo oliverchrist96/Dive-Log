@@ -1,10 +1,10 @@
 import * as db from './db.js';
 import { createZip, readZip } from './zip.js';
 import * as plus from './pluscode.js';
-import { BUDDY_CHECK, TOPICS, DISCLAIMER } from './knowledge.js';
+import { BUDDY_CHECK, TOPICS, DISCLAIMER, BUDDY_IC, GEAR_IC, GEAR_UNIT, GEAR_BASIC, GEAR_UNIT_SVG, GEAR_BASIC_SVG } from './knowledge.js';
 import { startSchildi } from './schildi.js';
 
-const VERSION = '0.11.0';
+const VERSION = '0.12.0';
 const $app = document.getElementById('app');
 const RED_SEA = [26.5, 34.5];
 
@@ -167,6 +167,7 @@ const routes = [
   [/^#\/gear$/, gearListView],
   [/^#\/gear\/(new|[\w-]+)$/, (m) => gearForm(m[1])],
   [/^#\/learn$/, learnView],
+  [/^#\/learn\/([\w-]+)$/, (m) => learnTopic(m[1])],
 ];
 
 function setTab(hash) {
@@ -244,7 +245,7 @@ async function homeView() {
       <a class="tile-link" href="#/sites">${icon('pin')}<b>Tauchplätze</b><span>${plural(sites.length, 'Platz', 'Plätze')}</span></a>
       <a class="tile-link" href="#/certs">${icon('card')}<b>Brevets</b><span>${topCert ? esc(topCert.level) : 'Noch keins'}</span></a>
       <a class="tile-link" href="#/stats">${icon('chart')}<b>Statistik</b><span>Rekorde &amp; mehr</span></a>
-      <a class="tile-link wide" href="#/learn">${icon('book')}<b>Wissen</b><span>Buddy-Check, Handzeichen &amp; mehr</span></a>
+      <a class="tile-link wide" href="#/learn">${icon('book')}<b>Wissen</b><span>Buddy-Check, Ausrüstung &amp; mehr</span></a>
     </div>
 
     <p class="label">Eure Plätze</p>
@@ -951,14 +952,55 @@ const loadCheck = () => {
 };
 const saveCheck = (set) => localStorage.setItem(CHECK_KEY, JSON.stringify({ ids: [...set], t: Date.now() }));
 
-async function learnView() {
-  const open = sessionStorage.getItem('learnOpen') || '';
+const svgIc = (paths) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+const SHORT = { equalize: 'Druck&shy;ausgleich', after: 'Nach dem Tauchen' };
+
+function learnView() {
+  const all = BUDDY_CHECK.flatMap((g) => g.items.map((i) => i[0]));
+  const n = loadCheck().size;
+  const tile = (href, ic, title, sub = '') => `<a class="ltile" href="${href}">${svgIc(ic)}<b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</a>`;
+  $app.innerHTML = `
+    ${header('Wissen')}
+    <div class="ltiles">
+      ${tile('#/learn/buddy', BUDDY_IC, 'Buddy-Check', `${n} / ${all.length}`)}
+      ${tile('#/learn/gear', GEAR_IC, 'Ausrüstung', 'DE · EN')}
+      ${TOPICS.map((t) => tile(`#/learn/${t.id}`, t.ic, SHORT[t.id] || esc(t.title))).join('')}
+    </div>
+    <p class="muted small learn-foot">${esc(DISCLAIMER)}</p>`;
+}
+
+function learnTopic(id) {
+  if (id === 'buddy') return buddyCheckView();
+  if (id === 'gear') return gearInfoView();
+  const t = TOPICS.find((x) => x.id === id);
+  if (!t) return (location.hash = '#/learn');
+  $app.innerHTML = `
+    ${header(esc(t.title), { back: ['#/learn', 'Wissen'] })}
+    <p class="sub">${esc(t.teaser)}</p>
+    <div class="card"><dl class="facts">${t.body.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${rich(v)}</dd>`).join('')}</dl></div>
+    ${t.note ? `<p class="muted small">${esc(t.note)}</p>` : ''}`;
+}
+
+function gearInfoView() {
+  const list = (rows) => `<ol class="gear-list">${rows.map(([n, de, en, txt]) => `<li><i>${n}</i><div><b>${esc(de)}</b><span class="en">${esc(en)}</span><p>${esc(txt)}</p></div></li>`).join('')}</ol>`;
+  $app.innerHTML = `
+    ${header('Ausrüstung', { back: ['#/learn', 'Wissen'] })}
+    <p class="sub">Die Klassiker auf Deutsch und Englisch.</p>
+    <p class="label">Tauchgerät · Scuba Unit</p>
+    <div class="card gear-pic">${GEAR_UNIT_SVG}</div>
+    ${list(GEAR_UNIT)}
+    <p class="label">Grundausrüstung · Basic Gear</p>
+    <div class="card gear-pic">${GEAR_BASIC_SVG}</div>
+    ${list(GEAR_BASIC)}`;
+}
+
+function buddyCheckView() {
   const all = BUDDY_CHECK.flatMap((g) => g.items.map((i) => i[0]));
   const done = loadCheck();
   $app.innerHTML = `
-    ${header('Wissen')}
+    ${header('Buddy-Check', { back: ['#/learn', 'Wissen'] })}
     <section class="card check">
-      <div class="check-head"><div><b>Buddy-Check</b><span id="ckcount"></span></div>
+      <div class="check-head"><div><b>B-W-R-A-F</b><span id="ckcount"></span></div>
         <button class="btn small" id="ckreset">Zurücksetzen</button></div>
       <div class="quiz-prog"><i id="ckbar"></i></div>
       ${BUDDY_CHECK.map((g) => `
@@ -966,28 +1008,17 @@ async function learnView() {
         ${g.items.map(([id, t]) => `<label class="tick"><input type="checkbox" data-id="${id}" ${done.has(id) ? 'checked' : ''}><span></span>${esc(t)}</label>`).join('')}
         </div>`).join('')}
       <p class="muted small check-foot" id="ckfoot"></p>
-    </section>
-    <div class="learn">
-      ${TOPICS.map((t) => `
-      <details class="topic" data-id="${t.id}" ${open === t.id ? 'open' : ''}>
-        <summary><div><b>${esc(t.title)}</b><span>${esc(t.teaser)}</span></div>${icon('chev', 'chev')}</summary>
-        <dl class="facts">${t.body.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${rich(v)}</dd>`).join('')}</dl>
-        ${t.note ? `<p class="muted small">${esc(t.note)}</p>` : ''}
-      </details>`).join('')}
-    </div>
-    <p class="muted small learn-foot">${esc(DISCLAIMER)}</p>`;
+    </section>`;
 
   const boxes = [...$app.querySelectorAll('.check input')];
   const paint = () => {
     const n = boxes.filter((b) => b.checked).length;
     $app.querySelector('#ckcount').textContent = `${n} von ${all.length}`;
     $app.querySelector('#ckbar').style.width = `${(n / all.length) * 100}%`;
-    $app.querySelector('.check').classList.toggle('complete', n === all.length);
     $app.querySelector('#ckfoot').textContent = n === all.length ? 'Alles geprüft. Schönen Tauchgang!' : 'Setzt sich nach 3 Stunden von selbst zurück.';
   };
   boxes.forEach((b) => b.addEventListener('change', () => {
-    const set = new Set(boxes.filter((x) => x.checked).map((x) => x.dataset.id));
-    saveCheck(set);
+    saveCheck(new Set(boxes.filter((x) => x.checked).map((x) => x.dataset.id)));
     paint();
   }));
   $app.querySelector('#ckreset').onclick = () => {
@@ -996,13 +1027,6 @@ async function learnView() {
     paint();
   };
   paint();
-  $app.querySelectorAll('details.topic').forEach((d) =>
-    d.addEventListener('toggle', () => {
-      if (d.open) {
-        $app.querySelectorAll('details.topic[open]').forEach((o) => o !== d && (o.open = false));
-        sessionStorage.setItem('learnOpen', d.dataset.id);
-      } else if (sessionStorage.getItem('learnOpen') === d.dataset.id) sessionStorage.removeItem('learnOpen');
-    }));
 }
 
 async function statsView() {

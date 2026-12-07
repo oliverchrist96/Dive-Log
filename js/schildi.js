@@ -2,6 +2,11 @@
 // and presents the patch notes once after an update.
 
 export const CHANGELOG = [
+  { v: '0.12.0', notes: [
+    'Das Menü sitzt wieder ganz unten.',
+    'Wissen besteht jetzt aus Kacheln.',
+    'Neu: Ausrüstung mit Bild, auf Deutsch und Englisch.',
+  ] },
   { v: '0.11.0', notes: [
     'Das Menü unten bleibt jetzt fest an seinem Platz.',
     'Der Startreiter heißt Basis und hat eine Tauchmaske. Die Einstellungen haben ein Zahnrad.',
