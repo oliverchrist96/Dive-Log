@@ -1,5 +1,5 @@
 // Offline support: app shell cache-first, map tiles cached as you browse.
-const VERSION = 'divelog-v0.3.0';
+const VERSION = 'divelog-v0.4.0';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/app.js', 'js/db.js', 'js/zip.js',
@@ -9,7 +9,7 @@ const SHELL = [
 const TILE_HOSTS = ['basemaps.cartocdn.com', 'server.arcgisonline.com'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(
@@ -38,15 +38,22 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (url.origin === location.origin) {
-    // network first for freshness, cache as fallback (offline on the boat)
+    // Offline first: answer from the cache right away, refresh the cache in the background.
     e.respondWith(
-      fetch(e.request)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(VERSION).then((c) => c.put(e.request, copy));
-          return res;
-        })
-        .catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match('index.html')))
+      caches.open(VERSION).then(async (c) => {
+        const hit = await c.match(e.request, { ignoreSearch: true });
+        const fresh = fetch(e.request)
+          .then((res) => {
+            if (res.ok) c.put(e.request, res.clone());
+            return res;
+          })
+          .catch(() => null);
+        if (hit) {
+          e.waitUntil(fresh);
+          return hit;
+        }
+        return (await fresh) || (await c.match('index.html')) || new Response('Offline', { status: 503 });
+      })
     );
   }
 });

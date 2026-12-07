@@ -1,7 +1,7 @@
 import * as db from './db.js';
 import { createZip, readZip } from './zip.js';
 
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 const $app = document.getElementById('app');
 const RED_SEA = [26.5, 34.5];
 
@@ -103,6 +103,37 @@ async function askPersist() {
   } catch {}
 }
 
+// ---------- field visibility & gear profiles ----------
+const FIELDS = [
+  ['time', 'Uhrzeit'], ['title', 'Titel'], ['maxDepth', 'Max. Tiefe'], ['duration', 'Dauer'],
+  ['waterTemp', 'Wassertemperatur'], ['airTemp', 'Lufttemperatur'], ['visibility', 'Sicht'], ['pressure', 'Flaschendruck'],
+  ['entry', 'Einstieg'], ['current', 'Strömung'], ['buddy', 'Buddy'], ['center', 'Tauchbasis'], ['training', 'Kurs'],
+  ['sightings', 'Sichtungen'], ['rating', 'Bewertung'], ['notes', 'Notizen'], ['gear', 'Ausrüstung'],
+];
+async function fieldVisibility() {
+  const hidden = new Set(await db.getSetting('hiddenFields', []));
+  return (k) => !hidden.has(k);
+}
+// Gear profiles live in settings; older single "Standard-Ausrüstung" settings become the first profile.
+async function gearProfiles() {
+  let list = await db.getSetting('gearProfiles', null);
+  let defaultId = await db.getSetting('defaultGear', null);
+  if (!list) {
+    const old = Object.fromEntries((await db.all('settings')).map((s) => [s.key, s.value]));
+    list = [];
+    if (old.suit || old.weight != null || old.tank != null || old.gas) {
+      list.push({ id: db.uid(), name: 'Standard', suit: old.suit || '', weight: old.weight ?? null, tank: old.tank ?? null, gas: old.gas || '', extra: '' });
+      defaultId = list[0].id;
+      await db.setSetting('gearProfiles', list);
+      await db.setSetting('defaultGear', defaultId);
+    }
+  }
+  return { list, defaultId };
+}
+const W3W_RE = /^[\p{L}]+\.[\p{L}]+\.[\p{L}]+$/u;
+const normW3w = (v) => (v || '').trim().replace(/^\/+/, '').replace(/\s+/g, '').toLowerCase();
+const w3wLink = (w) => (w ? `<a class="link w3w" href="https://what3words.com/${encodeURIComponent(w)}">///${esc(w)}</a>` : '');
+
 // ---------- router ----------
 const routes = [
   [/^#\/?$/, homeView],
@@ -120,6 +151,9 @@ const routes = [
   [/^#\/cert\/([\w-]+)$/, (m) => certView(m[1])],
   [/^#\/stats$/, statsView],
   [/^#\/setup$/, setupView],
+  [/^#\/fields$/, fieldsView],
+  [/^#\/gear$/, gearListView],
+  [/^#\/gear\/(new|[\w-]+)$/, (m) => gearForm(m[1])],
 ];
 
 function setTab(hash) {
@@ -244,21 +278,37 @@ async function diveView(id) {
   const row = (k, v) => (v === null || v === undefined || v === '' ? '' : `<dt>${k}</dt><dd>${v}</dd>`);
   const stars = dive.rating ? '★'.repeat(dive.rating) + '<span class="off">' + '★'.repeat(5 - dive.rating) + '</span>' : '';
   const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+  const on = await fieldVisibility();
+  const tiles = [
+    on('maxDepth') && `<div><b>${fmt(dive.maxDepth, '')}</b><span>m Tiefe</span></div>`,
+    on('duration') && `<div><b>${fmt(dive.duration, '', 0)}</b><span>Minuten</span></div>`,
+    on('waterTemp') && `<div><b>${fmt(dive.waterTemp, '', 0)}</b><span>°C Wasser</span></div>`,
+    on('visibility') && `<div><b>${fmt(dive.visibility, '', 0)}</b><span>m Sicht</span></div>`,
+  ].filter(Boolean);
+  const details = [
+    on('buddy') && row('Buddy', esc(dive.buddy)),
+    on('center') && row('Tauchbasis', esc(dive.center)),
+    on('training') && row('Kurs', esc(dive.training)),
+    on('airTemp') && row('Lufttemperatur', dive.airTemp != null ? fmt(dive.airTemp, '°C', 0) : ''),
+    on('entry') && row('Einstieg', esc(cap(dive.entry))),
+    on('current') && row('Strömung', esc(cap(dive.current))),
+    on('pressure') && row('Flasche', [dive.startBar && dive.startBar + ' bar', dive.endBar && dive.endBar + ' bar'].filter(Boolean).join(' → ') + (used ? ` <span class="muted">(${used} bar)</span>` : '')),
+    on('gear') && row('Ausrüstung', esc(dive.gearName)),
+    on('gear') && row('Anzug', esc(dive.suit)),
+    on('gear') && row('Blei', dive.weight != null ? fmt(dive.weight, 'kg') : ''),
+    on('gear') && row('Flaschengröße', dive.tank != null ? fmt(dive.tank, 'l', 0) : ''),
+    on('gear') && row('Gas', esc(cap(dive.gas))),
+    on('gear') && row('Zusatz', esc(dive.extra)),
+  ].filter(Boolean).join('');
 
   $app.innerHTML = `
     ${header('', { back: ['#/log', 'Logbuch'], action: `<a class="btn small" href="#/dive/${id}/edit">Bearbeiten</a>` })}
     ${dive.cover ? `<div class="dive-hero" style="background-image:url(${blobUrl(dive.cover)})"></div>` : ''}
-    <p class="eyebrow">Tauchgang #${dive.no ?? ''}${dive.title ? ' · ' + esc(dive.title) : ''}</p>
+    <p class="eyebrow">Tauchgang #${dive.no ?? ''}${dive.title && on('title') ? ' · ' + esc(dive.title) : ''}</p>
     <h1 class="page tight">${esc(site?.name || 'Unbekannter Platz')}</h1>
-    <p class="sub">${fmtDate(dive.date, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}${dive.time ? ', ' + esc(dive.time) + ' Uhr' : ''}${site?.area ? ' · ' + esc(site.area) : ''}</p>
-    ${stars ? `<p class="stars">${stars}</p>` : ''}
-
-    <div class="stats4">
-      <div><b>${fmt(dive.maxDepth, '')}</b><span>m Tiefe</span></div>
-      <div><b>${fmt(dive.duration, '', 0)}</b><span>Minuten</span></div>
-      <div><b>${fmt(dive.waterTemp, '', 0)}</b><span>°C Wasser</span></div>
-      <div><b>${fmt(dive.visibility, '', 0)}</b><span>m Sicht</span></div>
-    </div>
+    <p class="sub">${fmtDate(dive.date, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}${dive.time && on('time') ? ', ' + esc(dive.time) + ' Uhr' : ''}${site?.area ? ' · ' + esc(site.area) : ''}</p>
+    ${stars && on('rating') ? `<p class="stars">${stars}</p>` : ''}
+    ${tiles.length ? `<div class="stats4" style="grid-template-columns:repeat(${tiles.length},1fr)">${tiles.join('')}</div>` : ''}
 
     <p class="label">Fotos &amp; Videos ${media.length ? `<span class="muted">${media.length}</span>` : ''}</p>
     <div class="grid" id="grid">${media
@@ -271,24 +321,11 @@ async function diveView(id) {
     </div>
     <p class="muted small" id="mstatus"></p>
 
-    <p class="label">Details</p>
-    <dl class="kv card">
-      ${row('Buddy', esc(dive.buddy))}
-      ${row('Tauchbasis', esc(dive.center))}
-      ${row('Kurs', esc(dive.training))}
-      ${row('Lufttemperatur', dive.airTemp != null ? fmt(dive.airTemp, '°C', 0) : '')}
-      ${row('Einstieg', esc(cap(dive.entry)))}
-      ${row('Strömung', esc(cap(dive.current)))}
-      ${row('Flasche', [dive.startBar && dive.startBar + ' bar', dive.endBar && dive.endBar + ' bar'].filter(Boolean).join(' → ') + (used ? ` <span class="muted">(${used} bar)</span>` : ''))}
-      ${row('Gas', esc(cap(dive.gas)))}
-      ${row('Anzug', esc(dive.suit))}
-      ${row('Blei', dive.weight != null ? fmt(dive.weight, 'kg') : '')}
-      ${row('Flaschengröße', dive.tank != null ? fmt(dive.tank, 'l', 0) : '')}
-    </dl>
+    ${details ? `<p class="label">Details</p><dl class="kv card">${details}</dl>` : ''}
 
-    ${dive.sightings?.length ? `<p class="label">Sichtungen</p><p class="chips">${dive.sightings.map((s) => `<span>${esc(s)}</span>`).join('')}</p>` : ''}
-    ${dive.notes ? `<p class="label">Notizen</p><p class="notes card">${esc(dive.notes)}</p>` : ''}
-    ${site?.lat != null ? `<p class="label">Tauchplatz</p><div class="minimap" id="mini"></div><a class="link" href="#/site/${site.id}">Alle Tauchgänge an diesem Platz ${icon('chev')}</a>` : ''}
+    ${dive.sightings?.length && on('sightings') ? `<p class="label">Sichtungen</p><p class="chips">${dive.sightings.map((s) => `<span>${esc(s)}</span>`).join('')}</p>` : ''}
+    ${dive.notes && on('notes') ? `<p class="label">Notizen</p><p class="notes card">${esc(dive.notes)}</p>` : ''}
+    ${site?.lat != null || site?.w3w ? `<p class="label">Tauchplatz</p>${site.lat != null ? '<div class="minimap" id="mini"></div>' : ''}${site.w3w ? `<p class="small">${w3wLink(site.w3w)}</p>` : ''}<a class="link" href="#/site/${site.id}">Alle Tauchgänge an diesem Platz ${icon('chev')}</a>` : ''}
     <p class="danger-zone"><button class="btn ghost danger" id="del">Tauchgang löschen</button></p>
   `;
 
@@ -474,12 +511,21 @@ const opt = (arr, v) => arr.map(([val, label]) => `<option value="${esc(val)}" $
 const field = (name, label, val, attrs = '') =>
   `<label><span>${label}</span><input name="${name}" value="${esc(val ?? '')}" ${attrs}></label>`;
 const numField = (name, label, val) => field(name, label, val, 'inputmode="decimal" type="text"');
+const GEAR_KEYS = ['suit', 'weight', 'tank', 'gas', 'extra'];
+// Pack visible inputs two per row.
+const rows2 = (items) => {
+  const v = items.filter(Boolean);
+  let out = '';
+  for (let i = 0; i < v.length; i += 2) out += v[i + 1] ? `<div class="row2">${v[i]}${v[i + 1]}</div>` : v[i];
+  return out;
+};
 
 async function diveForm(id) {
-  const [dives, sites, settings] = await Promise.all([db.all('dives'), db.all('sites'), db.all('settings')]);
+  const [dives, sites, settings, on, gear] = await Promise.all([db.all('dives'), db.all('sites'), db.all('settings'), fieldVisibility(), gearProfiles()]);
   const S = Object.fromEntries(settings.map((s) => [s.key, s.value]));
   dives.sort(sortDives);
   const last = dives[0];
+  const defGear = gear.list.find((g) => g.id === gear.defaultId) || gear.list[0];
   let d;
   if (id) {
     d = await db.get('dives', id);
@@ -494,21 +540,39 @@ async function diveForm(id) {
       buddy: S.buddy ?? last?.buddy ?? '',
       center: last?.center || '',
       entry: last?.entry || 'boot',
-      suit: S.suit ?? last?.suit ?? '',
-      weight: S.weight ?? last?.weight ?? null,
-      tank: S.tank ?? last?.tank ?? 12,
-      gas: S.gas ?? last?.gas ?? 'Luft',
       startBar: 200,
+      ...(defGear ? { suit: defGear.suit, weight: defGear.weight, tank: defGear.tank, gas: defGear.gas, extra: defGear.extra, gearName: defGear.name }
+        : { suit: last?.suit ?? '', weight: last?.weight ?? null, tank: last?.tank ?? 12, gas: last?.gas ?? 'Luft' }),
     };
   }
   sites.sort((a, b) => a.name.localeCompare(b.name));
   const back = id ? `#/dive/${id}` : '#/log';
+  const gearSummary = (x) => esc([x.suit, x.weight != null && x.weight !== '' ? x.weight + ' kg' : '', x.tank ? x.tank + ' l' : '', x.gas].filter(Boolean).join(' · '));
+
+  const diveFields = rows2([
+    on('maxDepth') && numField('maxDepth', 'Max. Tiefe (m)', d.maxDepth),
+    on('duration') && numField('duration', 'Dauer (min)', d.duration),
+    on('waterTemp') && numField('waterTemp', 'Wasser (°C)', d.waterTemp),
+    on('airTemp') && numField('airTemp', 'Luft (°C)', d.airTemp),
+    on('visibility') && numField('visibility', 'Sicht (m)', d.visibility),
+    on('entry') && `<label><span>Einstieg</span><select name="entry">${opt(ENTRIES, d.entry)}</select></label>`,
+    on('current') && `<label><span>Strömung</span><select name="current">${opt(CURRENTS, d.current)}</select></label>`,
+  ]) + (on('pressure') ? `<div class="row2">${numField('startBar', 'Start (bar)', d.startBar)}${numField('endBar', 'Ende (bar)', d.endBar)}</div>` : '');
+  const expFields = [
+    on('title') && field('title', 'Titel', d.title, 'placeholder="z. B. Bootstour Vormittag"'),
+    rows2([on('buddy') && field('buddy', 'Buddy', d.buddy), on('center') && field('center', 'Tauchbasis', d.center)]),
+    on('training') && field('training', 'Kurs', d.training, 'placeholder="z. B. Advanced Open Water · TG 3"'),
+    on('sightings') && field('sightings', 'Sichtungen, mit Komma getrennt', (d.sightings || []).join(', '), 'placeholder="Napoleon, Schildkröte, Delfine"'),
+    on('rating') && `<label><span>Bewertung</span><div class="rating" id="rating">${[1, 2, 3, 4, 5].map((r) => `<button type="button" data-r="${r}" class="${r <= (d.rating || 0) ? 'on' : ''}">★</button>`).join('')}</div></label>`,
+    on('notes') && `<label><span>Notizen</span><textarea name="notes" rows="4">${esc(d.notes)}</textarea></label>`,
+  ].filter(Boolean).join('');
 
   $app.innerHTML = `
     ${header(id ? 'Bearbeiten' : 'Neuer Tauchgang', { back: [back, 'Abbrechen'] })}
     <form id="f" class="form" autocomplete="off">
       <div class="group">
-        <div class="row3">${field('no', 'Nr.', d.no, 'inputmode="numeric"')}${field('date', 'Datum', d.date, 'type="date" required')}${field('time', 'Uhrzeit', d.time, 'type="time"')}</div>
+        ${on('time') ? `<div class="row3">${field('no', 'Nr.', d.no, 'inputmode="numeric"')}${field('date', 'Datum', d.date, 'type="date" required')}${field('time', 'Uhrzeit', d.time, 'type="time"')}</div>`
+          : `<div class="row2 nodate">${field('no', 'Nr.', d.no, 'inputmode="numeric"')}${field('date', 'Datum', d.date, 'type="date" required')}</div>`}
         <label><span>Tauchplatz</span><select name="siteId" id="siteSel">
           <option value="">Wählen …</option>
           ${sites.map((s) => `<option value="${s.id}" ${s.id === d.siteId ? 'selected' : ''}>${esc(s.name)}${s.area ? ' · ' + esc(s.area) : ''}</option>`).join('')}
@@ -520,40 +584,40 @@ async function diveForm(id) {
         </div>
       </div>
 
-      <p class="label">Tauchgang</p>
-      <div class="group">
-        <div class="row2">${numField('maxDepth', 'Max. Tiefe (m)', d.maxDepth)}${numField('duration', 'Dauer (min)', d.duration)}</div>
-        <div class="row2">${numField('waterTemp', 'Wasser (°C)', d.waterTemp)}${numField('visibility', 'Sicht (m)', d.visibility)}</div>
-        <div class="row2">${numField('startBar', 'Start (bar)', d.startBar)}${numField('endBar', 'Ende (bar)', d.endBar)}</div>
-        <div class="row2">
-          <label><span>Einstieg</span><select name="entry">${opt(ENTRIES, d.entry)}</select></label>
-          <label><span>Strömung</span><select name="current">${opt(CURRENTS, d.current)}</select></label>
-        </div>
-      </div>
+      ${diveFields ? `<p class="label">Tauchgang</p><div class="group">${diveFields}</div>` : ''}
+      ${expFields ? `<p class="label">Erlebnis</p><div class="group">${expFields}</div>` : ''}
 
-      <p class="label">Erlebnis</p>
+      ${on('gear') ? `<p class="label">Ausrüstung</p>
       <div class="group">
-        ${field('title', 'Titel (optional)', d.title, 'placeholder="z. B. Bootstour Vormittag"')}
-        <div class="row2">${field('buddy', 'Buddy', d.buddy)}${field('center', 'Tauchbasis', d.center)}</div>
-        ${field('sightings', 'Sichtungen, mit Komma getrennt', (d.sightings || []).join(', '), 'placeholder="Napoleon, Schildkröte, Delfine"')}
-        <label><span>Bewertung</span><div class="rating" id="rating">${[1, 2, 3, 4, 5].map((r) => `<button type="button" data-r="${r}" class="${r <= (d.rating || 0) ? 'on' : ''}">★</button>`).join('')}</div></label>
-        <label><span>Notizen</span><textarea name="notes" rows="4">${esc(d.notes)}</textarea></label>
-      </div>
-
-      <details class="group"><summary>Ausrüstung <span class="muted">${esc([d.suit, d.weight != null && d.weight !== '' ? d.weight + ' kg' : '', d.tank ? d.tank + ' l' : '', d.gas].filter(Boolean).join(' · '))}</span></summary>
-        <div class="row2">${field('suit', 'Anzug', d.suit)}${numField('weight', 'Blei (kg)', d.weight)}</div>
-        <div class="row2">${numField('tank', 'Flasche (l)', d.tank)}${field('gas', 'Gas', d.gas, 'placeholder="Luft / Nitrox 32"')}</div>
-      </details>
+        ${gear.list.length ? `<div class="chips pick-gear" id="gearPick">${gear.list.map((g) => `<button type="button" data-g="${g.id}" class="${g.name === d.gearName ? 'on' : ''}">${esc(g.name)}</button>`).join('')}</div>` : ''}
+        <input type="hidden" name="gearName" value="${esc(d.gearName || '')}">
+        <details ${gear.list.length ? '' : 'open'}><summary class="small" id="gearSum">${gearSummary(d) || 'Details'}</summary>
+          <div class="row2">${field('suit', 'Anzug', d.suit)}${numField('weight', 'Blei (kg)', d.weight)}</div>
+          <div class="row2">${numField('tank', 'Flasche (l)', d.tank)}${field('gas', 'Gas', d.gas, 'placeholder="Luft / Nitrox 32"')}</div>
+          ${field('extra', 'Zusatz', d.extra, 'placeholder="z. B. Füßlinge, Lampe, Computer"')}
+        </details>
+      </div>` : ''}
 
       <button class="btn primary block" type="submit">Speichern</button>
     </form>`;
 
   let rating = d.rating || 0;
-  qs('#rating').addEventListener('click', (e) => {
+  qs('#rating')?.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     rating = +b.dataset.r === rating ? 0 : +b.dataset.r;
     qs('#rating').querySelectorAll('button').forEach((x) => x.classList.toggle('on', +x.dataset.r <= rating));
+  });
+
+  qs('#gearPick')?.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const g = gear.list.find((x) => x.id === b.dataset.g);
+    const f = qs('#f');
+    for (const k of GEAR_KEYS) f.elements[k].value = g[k] ?? '';
+    f.elements.gearName.value = g.name;
+    qs('#gearPick').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+    qs('#gearSum').textContent = gearSummary(g) || 'Details';
   });
 
   let pick = null, pickMap = null, pickMarker = null;
@@ -591,33 +655,14 @@ async function diveForm(id) {
       await db.put('sites', site);
       siteId = site.id;
     }
-    const out = {
-      ...d,
-      id: d.id || db.uid(),
-      no: num(fd.no),
-      date: fd.date,
-      time: fd.time,
-      siteId: siteId || null,
-      maxDepth: num(fd.maxDepth),
-      duration: num(fd.duration),
-      waterTemp: num(fd.waterTemp),
-      visibility: num(fd.visibility),
-      startBar: num(fd.startBar),
-      endBar: num(fd.endBar),
-      entry: fd.entry,
-      current: fd.current,
-      buddy: fd.buddy.trim(),
-      sightings: fd.sightings.split(',').map((s) => s.trim()).filter(Boolean),
-      rating,
-      notes: fd.notes.trim(),
-      title: fd.title.trim(),
-      center: fd.center.trim(),
-      suit: fd.suit.trim(),
-      weight: num(fd.weight),
-      tank: num(fd.tank),
-      gas: fd.gas.trim(),
-      updatedAt: Date.now(),
-    };
+    // Only fields shown in the form are written; hidden fields keep their old values.
+    const has = (k) => k in fd;
+    const txt = (k) => fd[k].trim();
+    const out = { ...d, id: d.id || db.uid(), no: num(fd.no), date: fd.date, siteId: siteId || null, updatedAt: Date.now() };
+    for (const k of ['maxDepth', 'duration', 'waterTemp', 'airTemp', 'visibility', 'startBar', 'endBar', 'weight', 'tank']) if (has(k)) out[k] = num(fd[k]);
+    for (const k of ['time', 'entry', 'current', 'buddy', 'center', 'title', 'training', 'notes', 'suit', 'gas', 'extra', 'gearName']) if (has(k)) out[k] = txt(k);
+    if (has('sightings')) out.sightings = fd.sightings.split(',').map((s) => s.trim()).filter(Boolean);
+    if (qs('#rating')) out.rating = rating;
     out.createdAt = out.createdAt || Date.now();
     await db.put('dives', out);
     askPersist();
@@ -683,6 +728,7 @@ async function siteView(id) {
     <p class="eyebrow">${esc(site.area || 'Tauchplatz')}</p>
     <h1 class="page tight">${esc(site.name)}</h1>
     ${site.lat != null ? `<p class="sub"><a class="link" href="https://maps.apple.com/?ll=${site.lat},${site.lng}&q=${encodeURIComponent(site.name)}">${site.lat.toFixed(4)}, ${site.lng.toFixed(4)} · In Karten öffnen</a></p><div class="minimap" id="mini"></div>` : '<p class="sub">Noch keine Position gesetzt.</p>'}
+    ${site.w3w ? `<p class="sub">what3words: ${w3wLink(site.w3w)}</p>` : ''}
     <div class="stats4 two"><div><b>${dives.length}</b><span>Tauchgänge</span></div><div><b>${deepest ? fmt(deepest, '') : '–'}</b><span>m tiefster</span></div></div>
     ${site.notes ? `<p class="label">Notizen</p><p class="notes card">${esc(site.notes)}</p>` : ''}
     <p class="label">Tauchgänge</p>
@@ -710,6 +756,8 @@ async function siteForm(id) {
       <div class="group">
         <label><span>Name</span><input name="name" required value="${esc(site.name)}" placeholder="z. B. Abu Dabbab"></label>
         <label><span>Gebiet</span><input name="area" value="${esc(site.area)}" placeholder="z. B. Marsa Alam"></label>
+        <label><span>what3words-Adresse</span><input name="w3w" value="${site.w3w ? '///' + esc(site.w3w) : ''}" placeholder="///wort.wort.wort" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+        <p class="small muted">Die drei Wörter findest du in der what3words-App. Sie werden hier gespeichert und öffnen den Platz in what3words.</p>
       </div>
       <p class="label">Position</p>
       <div class="minimap pick" id="pickMap"></div>
@@ -739,7 +787,9 @@ async function siteForm(id) {
   qs('#f').addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = Object.fromEntries(new FormData(e.target));
-    const out = { ...site, id: site.id || db.uid(), name: fd.name.trim(), area: fd.area.trim(), notes: fd.notes.trim(), lat: ll?.lat ?? null, lng: ll?.lng ?? null };
+    const w3w = normW3w(fd.w3w);
+    if (w3w && !W3W_RE.test(w3w)) return toast('what3words bitte als ///wort.wort.wort eingeben');
+    const out = { ...site, id: site.id || db.uid(), name: fd.name.trim(), area: fd.area.trim(), w3w, notes: fd.notes.trim(), lat: ll?.lat ?? null, lng: ll?.lng ?? null };
     await db.put('sites', out);
     toast('Gespeichert');
     location.hash = `#/site/${out.id}`;
@@ -904,6 +954,69 @@ async function statsView() {
     `}`;
 }
 
+// ---------- field settings ----------
+async function fieldsView() {
+  const hidden = new Set(await db.getSetting('hiddenFields', []));
+  $app.innerHTML = `
+    ${header('Felder im Logbuch', { back: ['#/setup', 'Einstellungen'] })}
+    <p class="sub">Schalte aus, was ihr nicht braucht. Ausgeblendete Felder verschwinden aus dem Formular und der Ansicht, die Daten bleiben gespeichert.</p>
+    <div class="card toggles">${FIELDS.map(([k, label]) => `<label class="toggle"><span>${label}</span><input type="checkbox" data-k="${k}" ${hidden.has(k) ? '' : 'checked'}><i></i></label>`).join('')}</div>`;
+  $app.querySelector('.toggles').addEventListener('change', async (e) => {
+    const k = e.target.dataset.k;
+    if (e.target.checked) hidden.delete(k);
+    else hidden.add(k);
+    await db.setSetting('hiddenFields', [...hidden]);
+  });
+}
+
+// ---------- gear profiles ----------
+async function gearListView() {
+  const gear = await gearProfiles();
+  const sum = (g) => esc([g.suit, g.weight != null && g.weight !== '' ? g.weight + ' kg Blei' : '', g.tank ? g.tank + ' l' : '', g.gas, g.extra].filter(Boolean).join(' · '));
+  $app.innerHTML = `
+    ${header('Ausrüstungsprofile', { back: ['#/setup', 'Einstellungen'], action: `<a class="btn small" href="#/gear/new">${icon('plus')} Neu</a>` })}
+    <p class="sub">Lege eure typischen Ausrüstungen an, zum Beispiel „Ägypten Shorty“ oder „See 7 mm“. Beim Loggen wählst du sie mit einem Tipp aus, das Standardprofil ist schon vorausgefüllt.</p>
+    ${gear.list.length ? `<div class="card menu">${gear.list.map((g) => `<a href="#/gear/${g.id}">${icon('gear')}<span><b>${esc(g.name)}${g.id === gear.defaultId ? ' <em class="badge-std">Standard</em>' : ''}</b><small>${sum(g) || 'Keine Angaben'}</small></span>${icon('chev', 'chev')}</a>`).join('')}</div>`
+      : `<div class="empty">${icon('gear', 'big-ic')}<p>Noch keine Profile.</p><a class="btn primary" href="#/gear/new">Erstes Profil anlegen</a></div>`}`;
+}
+
+async function gearForm(id) {
+  const gear = await gearProfiles();
+  const g = id === 'new' ? { name: '', suit: '', weight: null, tank: 12, gas: 'Luft', extra: '' } : gear.list.find((x) => x.id === id);
+  if (!g) return (location.hash = '#/gear');
+  const isDefault = g.id && g.id === gear.defaultId;
+  $app.innerHTML = `
+    ${header(id === 'new' ? 'Neues Profil' : 'Profil bearbeiten', { back: ['#/gear', 'Abbrechen'] })}
+    <form id="f" class="form" autocomplete="off">
+      <div class="group">
+        ${field('name', 'Name', g.name, 'required placeholder="z. B. Ägypten Shorty"')}
+        <div class="row2">${field('suit', 'Anzug', g.suit, 'placeholder="Shorty / 5 mm lang"')}${numField('weight', 'Blei (kg)', g.weight)}</div>
+        <div class="row2">${numField('tank', 'Flasche (l)', g.tank)}${field('gas', 'Gas', g.gas, 'placeholder="Luft / Nitrox 32"')}</div>
+        ${field('extra', 'Zusatz', g.extra, 'placeholder="z. B. Füßlinge, Lampe, Computer"')}
+      </div>
+      <div class="card toggles"><label class="toggle"><span>Als Standard verwenden</span><input type="checkbox" name="isDefault" ${isDefault || !gear.list.length ? 'checked' : ''}><i></i></label></div>
+      <button class="btn primary block" type="submit">Speichern</button>
+    </form>
+    ${id !== 'new' ? '<p class="danger-zone"><button class="btn ghost danger" id="del">Profil löschen</button></p>' : ''}`;
+  qs('#f').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = Object.fromEntries(new FormData(e.target));
+    const out = { id: g.id || db.uid(), name: fd.name.trim(), suit: fd.suit.trim(), weight: num(fd.weight), tank: num(fd.tank), gas: fd.gas.trim(), extra: fd.extra.trim() };
+    const list = g.id ? gear.list.map((x) => (x.id === g.id ? out : x)) : [...gear.list, out];
+    await db.setSetting('gearProfiles', list);
+    if (fd.isDefault) await db.setSetting('defaultGear', out.id);
+    else if (isDefault) await db.setSetting('defaultGear', null);
+    toast('Gespeichert');
+    location.hash = '#/gear';
+  });
+  qs('#del')?.addEventListener('click', async () => {
+    if (!confirm(`Profil „${g.name}“ löschen? Bereits geloggte Tauchgänge behalten ihre Angaben.`)) return;
+    await db.setSetting('gearProfiles', gear.list.filter((x) => x.id !== g.id));
+    if (isDefault) await db.setSetting('defaultGear', null);
+    location.hash = '#/gear';
+  });
+}
+
 // ---------- setup ----------
 async function setupView() {
   const settings = Object.fromEntries((await db.all('settings')).map((s) => [s.key, s.value]));
@@ -913,6 +1026,8 @@ async function setupView() {
   const mb = (b) => (b / 1024 / 1024).toLocaleString('de-DE', { maximumFractionDigits: 0 }) + ' MB';
   const f = (k, label, ph = '', attrs = '') =>
     `<label><span>${label}</span><input name="${k}" value="${esc(settings[k] ?? '')}" placeholder="${ph}" ${attrs}></label>`;
+  const gear = await gearProfiles();
+  const hiddenCount = (settings.hiddenFields || []).length;
   $app.innerHTML = `
     ${header('Einstellungen', { back: ['#/', 'Start'] })}
     ${standalone ? '' : `<div class="callout">In Safari auf <b>Teilen</b> und dann <b>Zum Home-Bildschirm</b> tippen. Dann läuft Dive Log als App im Vollbild, und eure Daten bleiben dauerhaft gespeichert.</div>`}
@@ -923,13 +1038,13 @@ async function setupView() {
         ${f('startNo', 'Nummer des ersten Tauchgangs', '1', 'inputmode="numeric"')}
         <p class="small muted">Falls ihr schon Tauchgänge im alten Logbuch habt, tragt hier die nächste Nummer ein.</p>
       </div>
-      <p class="label">Standard-Ausrüstung</p>
-      <div class="group">
-        <div class="row2">${f('suit', 'Anzug', '5 mm lang')}${f('weight', 'Blei (kg)', '6', 'inputmode="decimal"')}</div>
-        <div class="row2">${f('tank', 'Flasche (l)', '12', 'inputmode="numeric"')}${f('gas', 'Gas', 'Luft')}</div>
-      </div>
       <button class="btn primary block" type="submit">Speichern</button>
     </form>
+    <p class="label">Logbuch anpassen</p>
+    <div class="card menu">
+      <a href="#/fields">${icon('log')}<span><b>Felder im Logbuch</b><small>${hiddenCount ? `${hiddenCount} ausgeblendet` : 'Alle sichtbar'}</small></span>${icon('chev', 'chev')}</a>
+      <a href="#/gear">${icon('gear')}<span><b>Ausrüstungsprofile</b><small>${gear.list.length ? plural(gear.list.length, 'Profil', 'Profile') : 'Noch keins'}</small></span>${icon('chev', 'chev')}</a>
+    </div>
     <p class="label">Daten &amp; Backup</p>
     <dl class="kv card">
       <dt>Belegt</dt><dd>${est ? mb(est.usage || 0) : '–'}${est?.quota ? ` <span class="muted">von ${mb(est.quota)}</span>` : ''}</dd>
@@ -948,7 +1063,7 @@ async function setupView() {
     e.preventDefault();
     const fd = Object.fromEntries(new FormData(e.target));
     for (const [k, v] of Object.entries(fd)) {
-      const val = ['weight', 'tank', 'startNo'].includes(k) ? num(v) : v.trim();
+      const val = k === 'startNo' ? num(v) : v.trim();
       if (val === null || val === '') await db.del('settings', k);
       else await db.setSetting(k, val);
     }
@@ -1042,5 +1157,17 @@ async function importBackup(file, status) {
 }
 
 // ---------- boot ----------
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('./sw.js').then((reg) => {
+    // Look for a new version whenever the app comes back to the foreground.
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && reg.update().catch(() => {}));
+  }).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) return;
+    const bar = document.getElementById('update');
+    bar.hidden = false;
+    bar.onclick = () => location.reload();
+  });
+}
 route();
