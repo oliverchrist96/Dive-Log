@@ -1,9 +1,25 @@
 import * as db from './db.js';
 import { createZip, readZip } from './zip.js';
 
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 const $app = document.getElementById('app');
 const RED_SEA = [26.5, 34.5];
+
+// ---------- icons (simple line icons) ----------
+const I = {
+  log: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/>',
+  pin: '<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  card: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 15h4M3 9.5h18"/>',
+  chart: '<path d="M5 20V10M12 20V4M19 20v-7"/>',
+  home: '<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-5h4v5"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  back: '<path d="M15 5l-7 7 7 7"/>',
+  chev: '<path d="M9 5l7 7-7 7"/>',
+  gps: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+  wave: '<path d="M2 15c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/><path d="M2 19c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/>',
+};
+const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${I[n]}</svg>`;
 
 // ---------- helpers ----------
 let maps = [];
@@ -27,15 +43,19 @@ const num = (v) => {
   return Number.isFinite(n) ? n : null;
 };
 const fmt = (n, unit, digits = 1) =>
-  n === null || n === undefined ? '–' : `${Number(n).toLocaleString('de-DE', { maximumFractionDigits: digits })}${unit ? ' ' + unit : ''}`;
+  n === null || n === undefined ? '–' : `${Number(n).toLocaleString('de-DE', { maximumFractionDigits: digits })}${unit ? ' ' + unit : ''}`;
 const pad = (n, l = 3) => String(n ?? '').padStart(l, '0');
 const today = () => new Date().toISOString().slice(0, 10);
 const nowTime = () => new Date().toTimeString().slice(0, 5);
-const fmtDate = (d) => (d ? new Date(d + 'T00:00').toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '–');
-const hm = (min) => `${Math.floor(min / 60)}:${pad(Math.round(min % 60), 2)} h`;
+const fmtDate = (d, opts = { day: '2-digit', month: '2-digit', year: 'numeric' }) => (d ? new Date(d + 'T00:00').toLocaleDateString('de-DE', opts) : '–');
+const hours = (min) => `${Math.floor(min / 60)}:${pad(Math.round(min % 60), 2)}`;
 const sortDives = (a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')) || (b.no || 0) - (a.no || 0);
 const qs = (sel, root = $app) => root.querySelector(sel);
-const params = () => new URLSearchParams((location.hash.split('?')[1]) || '');
+const params = () => new URLSearchParams(location.hash.split('?')[1] || '');
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const header = (title, { back, action } = {}) =>
+  `<header class="bar">${back ? `<a class="back" href="${back[0]}">${icon('back')}<span>${back[1]}</span></a>` : '<span></span>'}
+   ${action || '<span></span>'}</header>${title ? `<h1 class="page">${title}</h1>` : ''}`;
 
 function toast(msg) {
   const t = document.getElementById('toast');
@@ -45,8 +65,8 @@ function toast(msg) {
   t._h = setTimeout(() => t.classList.remove('show'), 2200);
 }
 
-function makeMap(el, center = RED_SEA, zoom = 6) {
-  const map = L.map(el, { zoomControl: false }).setView(center, zoom);
+function makeMap(el, center = RED_SEA, zoom = 6, opts = {}) {
+  const map = L.map(el, { zoomControl: false, ...opts }).setView(center, zoom);
   const dark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
     subdomains: 'abcd', maxZoom: 19, attribution: '© OpenStreetMap © CARTO',
   });
@@ -54,7 +74,7 @@ function makeMap(el, center = RED_SEA, zoom = 6) {
     maxZoom: 18, attribution: '© Esri',
   });
   dark.addTo(map);
-  L.control.layers({ dunkel: dark, satellit: sat }, null, { position: 'topright' }).addTo(map);
+  if (!opts.static) L.control.layers({ Karte: dark, Satellit: sat }, null, { position: 'topright' }).addTo(map);
   maps.push(map);
   return map;
 }
@@ -85,24 +105,29 @@ async function askPersist() {
 
 // ---------- router ----------
 const routes = [
-  [/^#\/?$/, logView],
+  [/^#\/?$/, homeView],
+  [/^#\/log$/, logView],
   [/^#\/dive\/new$/, () => diveForm(null)],
   [/^#\/dive\/([\w-]+)\/edit$/, (m) => diveForm(m[1])],
   [/^#\/dive\/([\w-]+)$/, (m) => diveView(m[1])],
-  [/^#\/map$/, mapView],
+  [/^#\/(sites|map)$/, sitesView],
   [/^#\/site\/new(\?.*)?$/, () => siteForm(null)],
   [/^#\/site\/([\w-]+)\/edit$/, (m) => siteForm(m[1])],
   [/^#\/site\/([\w-]+)$/, (m) => siteView(m[1])],
+  [/^#\/certs$/, certsView],
+  [/^#\/cert\/new$/, () => certForm(null)],
+  [/^#\/cert\/([\w-]+)\/edit$/, (m) => certForm(m[1])],
+  [/^#\/cert\/([\w-]+)$/, (m) => certView(m[1])],
   [/^#\/stats$/, statsView],
   [/^#\/setup$/, setupView],
 ];
 
 function setTab(hash) {
-  const tab = hash.startsWith('#/map') || hash.startsWith('#/site') ? 'map'
-    : hash.startsWith('#/stats') ? 'stats'
-    : hash.startsWith('#/setup') ? 'setup' : 'log';
+  const tab = /^#\/(sites|map|site)/.test(hash) ? 'sites'
+    : /^#\/(log|dive)/.test(hash) ? 'log'
+    : /^#\/cert/.test(hash) ? 'certs'
+    : 'home';
   document.querySelectorAll('nav.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === tab));
-  document.body.dataset.view = hash.startsWith('#/map') ? 'map' : '';
 }
 
 async function route() {
@@ -116,7 +141,7 @@ async function route() {
         await fn(m);
       } catch (e) {
         console.error(e);
-        $app.innerHTML = `<p class="err">fehler: ${esc(e.message)}</p>`;
+        $app.innerHTML = `<p class="err">Fehler: ${esc(e.message)}</p>`;
       }
       window.scrollTo(0, 0);
       return;
@@ -126,31 +151,79 @@ async function route() {
 }
 window.addEventListener('hashchange', route);
 
+// ---------- home ----------
+async function homeView() {
+  const [dives, sites, certs, owner] = await Promise.all([db.all('dives'), db.all('sites'), db.all('certs'), db.getSetting('owner', '')]);
+  dives.sort(sortDives);
+  const last = dives[0];
+  const lastSite = last?.siteId ? sites.find((s) => s.id === last.siteId) : null;
+  const time = dives.reduce((s, d) => s + (d.duration || 0), 0);
+  const deepest = dives.reduce((m, d) => Math.max(m, d.maxDepth || 0), 0);
+  const topCert = [...certs].sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
+  const placed = sites.filter((s) => s.lat != null);
+  const dateStr = new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+
+  $app.innerHTML = `
+    <header class="home-head">
+      <div><p class="eyebrow">${esc(dateStr)}</p><h1 class="hero-title">${owner ? `Hallo ${esc(owner)}` : 'Dive Log'}</h1></div>
+      <a class="icon-btn" href="#/setup" aria-label="Einstellungen">${icon('gear')}</a>
+    </header>
+
+    <section class="hero">
+      <div class="hero-main"><b>${dives.length}</b><span>${dives.length === 1 ? 'Tauchgang' : 'Tauchgänge'}</span></div>
+      <div class="hero-row">
+        <div><b>${hours(time)}</b><span>Stunden unter Wasser</span></div>
+        <div><b>${deepest ? fmt(deepest, 'm') : '–'}</b><span>tiefster Tauchgang</span></div>
+      </div>
+      ${icon('wave', 'hero-wave')}
+    </section>
+
+    <a class="btn primary block" href="#/dive/new">${icon('plus')} Tauchgang loggen</a>
+
+    ${last ? `
+    <p class="label">Letzter Tauchgang</p>
+    <a class="card last" href="#/dive/${last.id}">
+      ${last.cover ? `<img src="${blobUrl(last.cover)}" alt="">` : `<div class="noimg">${icon('wave')}</div>`}
+      <div><b>${esc(lastSite?.name || 'Unbekannter Platz')}</b>
+      <span>${fmtDate(last.date, { day: 'numeric', month: 'long', year: 'numeric' })}</span>
+      <span>${fmt(last.maxDepth, 'm')} · ${fmt(last.duration, 'min', 0)}</span></div>
+      ${icon('chev', 'chev')}
+    </a>` : ''}
+
+    <p class="label">Entdecken</p>
+    <div class="tiles">
+      <a class="tile-link" href="#/log">${icon('log')}<b>Logbuch</b><span>${plural(dives.length, 'Eintrag', 'Einträge')}</span></a>
+      <a class="tile-link" href="#/sites">${icon('pin')}<b>Tauchplätze</b><span>${plural(sites.length, 'Platz', 'Plätze')}</span></a>
+      <a class="tile-link" href="#/certs">${icon('card')}<b>Brevets</b><span>${topCert ? esc(topCert.level) : 'Noch keins'}</span></a>
+      <a class="tile-link" href="#/stats">${icon('chart')}<b>Statistik</b><span>Rekorde &amp; mehr</span></a>
+    </div>
+
+    <p class="label">Eure Plätze</p>
+    <a class="card mapcard" href="#/sites"><div id="homemap"></div><span class="mapcard-cap">${placed.length ? plural(placed.length, 'Platz', 'Plätze') + ' auf der Karte' : 'Ersten Platz anlegen'} ${icon('chev')}</span></a>
+  `;
+  const map = makeMap('homemap', RED_SEA, 5, { static: true, dragging: false, touchZoom: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, attributionControl: false });
+  const markers = placed.map((s) => L.marker([s.lat, s.lng], { icon: pin(null), interactive: false }).addTo(map));
+  if (markers.length) map.fitBounds(L.featureGroup(markers).getBounds().pad(0.6), { maxZoom: 9 });
+}
+
 // ---------- log ----------
+const diveRow = (d, s) => `<li data-text="${esc([s?.name, s?.area, d.buddy, d.notes, ...(d.sightings || [])].join(' ').toLowerCase())}"><a href="#/dive/${d.id}">
+  ${d.cover ? `<img class="cover" src="${blobUrl(d.cover)}" alt="">` : `<span class="cover none">${icon('wave')}</span>`}
+  <span class="main"><span class="t">${esc(s?.name || 'Unbekannter Platz')}</span>
+  <span class="s">${fmtDate(d.date)} · ${fmt(d.maxDepth, 'm')} · ${fmt(d.duration, 'min', 0)}</span></span>
+  <span class="no">#${d.no ?? ''}</span></a></li>`;
+
 async function logView() {
-  const [dives, sites, owner] = await Promise.all([db.all('dives'), db.all('sites'), db.getSetting('owner', '')]);
+  const [dives, sites] = await Promise.all([db.all('dives'), db.all('sites')]);
   const siteMap = new Map(sites.map((s) => [s.id, s]));
   dives.sort(sortDives);
-  let html = `<header class="bar"><h1>~/divelog${owner ? ` <span class="dim">@${esc(owner.toLowerCase())}</span>` : ''}</h1>
-    <a class="btn primary" href="#/dive/new">+ neu</a></header>`;
+  let html = header('Logbuch', { action: `<a class="btn small" href="#/dive/new">${icon('plus')} Neu</a>` });
   if (!dives.length) {
-    html += `<div class="empty"><pre>      ><(((º>\n  ~~~~~~~~~~~~~~~~</pre>
-      <p>Noch keine Tauchgänge geloggt.</p>
-      <a class="btn primary" href="#/dive/new">ersten tauchgang loggen</a></div>`;
+    html += `<div class="empty">${icon('log', 'big-ic')}<p>Noch keine Tauchgänge geloggt.</p>
+      <a class="btn primary" href="#/dive/new">Ersten Tauchgang loggen</a></div>`;
   } else {
-    html += `<input type="search" id="q" class="search" placeholder="suchen: platz, buddy, sichtung …" autocomplete="off">
-      <ul class="list" id="list">${dives
-        .map((d) => {
-          const s = siteMap.get(d.siteId);
-          const text = [s?.name, s?.area, d.buddy, d.notes, ...(d.sightings || [])].join(' ').toLowerCase();
-          return `<li data-text="${esc(text)}"><a href="#/dive/${d.id}">
-            <span class="no">#${pad(d.no)}</span>
-            <span class="main"><span class="t">${esc(s?.name || 'unbekannter platz')}</span>
-            <span class="s">${fmtDate(d.date)} · ${fmt(d.maxDepth, 'm')} · ${fmt(d.duration, 'min', 0)}</span></span>
-            ${d.cover ? `<img class="cover" src="${blobUrl(d.cover)}" alt="">` : ''}
-          </a></li>`;
-        })
-        .join('')}</ul>`;
+    html += `<input type="search" id="q" class="search" placeholder="Suchen: Platz, Buddy, Sichtung …" autocomplete="off">
+      <ul class="list" id="list">${dives.map((d) => diveRow(d, siteMap.get(d.siteId))).join('')}</ul>`;
   }
   $app.innerHTML = html;
   const q = qs('#q');
@@ -164,52 +237,56 @@ async function logView() {
 // ---------- dive detail ----------
 async function diveView(id) {
   const dive = await db.get('dives', id);
-  if (!dive) return (location.hash = '#/');
+  if (!dive) return (location.hash = '#/log');
   const [site, media] = await Promise.all([dive.siteId ? db.get('sites', dive.siteId) : null, db.mediaForDive(id)]);
   media.sort((a, b) => a.createdAt - b.createdAt);
   const used = dive.startBar && dive.endBar ? dive.startBar - dive.endBar : null;
-  const row = (k, v) => (v === null || v === undefined || v === '' || v === '–' ? '' : `<dt>${k}</dt><dd>${v}</dd>`);
-  const stars = dive.rating ? '★'.repeat(dive.rating) + '☆'.repeat(5 - dive.rating) : '';
+  const row = (k, v) => (v === null || v === undefined || v === '' ? '' : `<dt>${k}</dt><dd>${v}</dd>`);
+  const stars = dive.rating ? '★'.repeat(dive.rating) + '<span class="off">' + '★'.repeat(5 - dive.rating) + '</span>' : '';
+  const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
   $app.innerHTML = `
-    <header class="bar"><a class="back" href="#/">‹ log</a><a class="btn" href="#/dive/${id}/edit">bearbeiten</a></header>
-    <h2 class="title"><span class="dim">#${pad(dive.no)}</span> ${esc(site?.name || 'unbekannter platz')}</h2>
-    <p class="sub">${fmtDate(dive.date)}${dive.time ? ' · ' + esc(dive.time) : ''}${site?.area ? ' · ' + esc(site.area) : ''}${stars ? ` · <span class="stars">${stars}</span>` : ''}</p>
+    ${header('', { back: ['#/log', 'Logbuch'], action: `<a class="btn small" href="#/dive/${id}/edit">Bearbeiten</a>` })}
+    ${dive.cover ? `<div class="dive-hero" style="background-image:url(${blobUrl(dive.cover)})"></div>` : ''}
+    <p class="eyebrow">Tauchgang #${dive.no ?? ''}</p>
+    <h1 class="page tight">${esc(site?.name || 'Unbekannter Platz')}</h1>
+    <p class="sub">${fmtDate(dive.date, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}${dive.time ? ', ' + esc(dive.time) + ' Uhr' : ''}${site?.area ? ' · ' + esc(site.area) : ''}</p>
+    ${stars ? `<p class="stars">${stars}</p>` : ''}
 
-    <div class="big">
-      <div><b>${fmt(dive.maxDepth, '')}</b><span>m max</span></div>
-      <div><b>${fmt(dive.duration, '', 0)}</b><span>min</span></div>
-      <div><b>${fmt(dive.waterTemp, '', 0)}</b><span>°C</span></div>
-      <div><b>${fmt(dive.visibility, '', 0)}</b><span>m sicht</span></div>
+    <div class="stats4">
+      <div><b>${fmt(dive.maxDepth, '')}</b><span>m Tiefe</span></div>
+      <div><b>${fmt(dive.duration, '', 0)}</b><span>Minuten</span></div>
+      <div><b>${fmt(dive.waterTemp, '', 0)}</b><span>°C Wasser</span></div>
+      <div><b>${fmt(dive.visibility, '', 0)}</b><span>m Sicht</span></div>
     </div>
 
-    <section><h3>// medien <span class="dim">${media.length || ''}</span></h3>
-      <div class="grid" id="grid">${media
-        .map(
-          (m, i) => `<button class="tile" data-i="${i}">${m.thumb ? `<img src="${blobUrl(m.thumb)}" alt="">` : `<span class="ph">${m.type === 'video' ? '▶' : '▣'}</span>`}
-          ${m.type === 'video' ? `<span class="badge">▶ ${m.duration ? Math.round(m.duration) + 's' : 'video'}</span>` : ''}</button>`
-        )
-        .join('')}
-        <label class="tile add"><input type="file" id="file" accept="image/*,video/*" multiple hidden><span>+<small>foto / video</small></span></label>
-      </div>
-      <p class="dim small" id="mstatus"></p>
-    </section>
+    <p class="label">Fotos &amp; Videos ${media.length ? `<span class="muted">${media.length}</span>` : ''}</p>
+    <div class="grid" id="grid">${media
+      .map(
+        (m, i) => `<button class="tile" data-i="${i}">${m.thumb ? `<img src="${blobUrl(m.thumb)}" alt="">` : `<span class="ph">${m.type === 'video' ? '▶' : '▣'}</span>`}
+        ${m.type === 'video' ? `<span class="badge">▶ ${m.duration ? Math.round(m.duration) + 's' : 'Video'}</span>` : ''}</button>`
+      )
+      .join('')}
+      <label class="tile add"><input type="file" id="file" accept="image/*,video/*" multiple hidden>${icon('plus')}<small>Hinzufügen</small></label>
+    </div>
+    <p class="muted small" id="mstatus"></p>
 
-    <section><h3>// details</h3><dl class="kv">
-      ${row('buddy', esc(dive.buddy))}
-      ${row('einstieg', esc(dive.entry))}
-      ${row('strömung', esc(dive.current))}
-      ${row('flasche', [dive.startBar && dive.startBar + ' bar', dive.endBar && dive.endBar + ' bar'].filter(Boolean).join(' → ') + (used ? ` <span class="dim">(${used} bar)</span>` : ''))}
-      ${row('gas', esc(dive.gas))}
-      ${row('anzug', esc(dive.suit))}
-      ${row('blei', dive.weight != null ? fmt(dive.weight, 'kg') : '')}
-      ${row('tank', dive.tank != null ? fmt(dive.tank, 'l', 0) : '')}
-    </dl></section>
+    <p class="label">Details</p>
+    <dl class="kv card">
+      ${row('Buddy', esc(dive.buddy))}
+      ${row('Einstieg', esc(cap(dive.entry)))}
+      ${row('Strömung', esc(cap(dive.current)))}
+      ${row('Flasche', [dive.startBar && dive.startBar + ' bar', dive.endBar && dive.endBar + ' bar'].filter(Boolean).join(' → ') + (used ? ` <span class="muted">(${used} bar)</span>` : ''))}
+      ${row('Gas', esc(cap(dive.gas)))}
+      ${row('Anzug', esc(dive.suit))}
+      ${row('Blei', dive.weight != null ? fmt(dive.weight, 'kg') : '')}
+      ${row('Flaschengröße', dive.tank != null ? fmt(dive.tank, 'l', 0) : '')}
+    </dl>
 
-    ${dive.sightings?.length ? `<section><h3>// sichtungen</h3><p class="chips">${dive.sightings.map((s) => `<span>${esc(s)}</span>`).join('')}</p></section>` : ''}
-    ${dive.notes ? `<section><h3>// notizen</h3><p class="notes">${esc(dive.notes)}</p></section>` : ''}
-    ${site?.lat != null ? `<section><h3>// platz</h3><div class="minimap" id="mini"></div><a class="link" href="#/site/${site.id}">alle tauchgänge an diesem platz ›</a></section>` : ''}
-    <p class="danger-zone"><button class="btn danger" id="del">tauchgang löschen</button></p>
+    ${dive.sightings?.length ? `<p class="label">Sichtungen</p><p class="chips">${dive.sightings.map((s) => `<span>${esc(s)}</span>`).join('')}</p>` : ''}
+    ${dive.notes ? `<p class="label">Notizen</p><p class="notes card">${esc(dive.notes)}</p>` : ''}
+    ${site?.lat != null ? `<p class="label">Tauchplatz</p><div class="minimap" id="mini"></div><a class="link" href="#/site/${site.id}">Alle Tauchgänge an diesem Platz ${icon('chev')}</a>` : ''}
+    <p class="danger-zone"><button class="btn ghost danger" id="del">Tauchgang löschen</button></p>
   `;
 
   if (site?.lat != null) {
@@ -233,32 +310,31 @@ async function diveView(id) {
   qs('#del').addEventListener('click', async () => {
     if (!confirm(`Tauchgang #${dive.no} inklusive ${media.length} Medien löschen?`)) return;
     await db.deleteDive(id);
-    toast('gelöscht');
-    location.hash = '#/';
+    toast('Gelöscht');
+    location.hash = '#/log';
   });
 }
 
 // ---------- media ----------
-function drawThumb(src, w, h) {
-  const max = 480;
+function drawThumb(src, w, h, max = 480, q = 0.75) {
   const s = Math.min(1, max / Math.max(w, h));
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(w * s));
   c.height = Math.max(1, Math.round(h * s));
   c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
-  return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.75));
+  return new Promise((r) => c.toBlob(r, 'image/jpeg', q));
 }
-async function imageThumb(file) {
+async function imageThumb(file, max, q) {
   try {
     const bmp = await createImageBitmap(file);
-    return await drawThumb(bmp, bmp.width, bmp.height);
+    return await drawThumb(bmp, bmp.width, bmp.height, max, q);
   } catch {
     const img = new Image();
     const u = URL.createObjectURL(file);
     try {
       img.src = u;
       await img.decode();
-      return await drawThumb(img, img.naturalWidth, img.naturalHeight);
+      return await drawThumb(img, img.naturalWidth, img.naturalHeight, max, q);
     } finally {
       URL.revokeObjectURL(u);
     }
@@ -297,7 +373,7 @@ async function addMedia(diveId, files, statusEl) {
   let n = 0;
   for (const f of files) {
     n++;
-    statusEl.textContent = `importiere ${n}/${files.length} …`;
+    statusEl.textContent = `Importiere ${n} von ${files.length} …`;
     const type = f.type.startsWith('video') ? 'video' : 'image';
     let thumb = null, duration = null;
     try {
@@ -312,33 +388,31 @@ async function addMedia(diveId, files, statusEl) {
     }
   }
   statusEl.textContent = '';
-  toast(`${files.length} datei(en) hinzugefügt`);
+  toast(`${files.length} Datei(en) hinzugefügt`);
 }
 
-function openViewer(list, start, onChange) {
+function openViewer(list, start, onChange, { readonly = false } = {}) {
   let i = start;
   const ov = document.createElement('div');
   ov.className = 'viewer';
-  ov.innerHTML = `<div class="vbar"><button data-a="close">✕</button><span class="cnt"></span>
-    <span><button data-a="share">teilen</button><button data-a="cover">cover</button><button data-a="del" class="red">löschen</button></span></div>
+  ov.innerHTML = `<div class="vbar"><button data-a="close">Schließen</button><span class="cnt"></span>
+    <span>${readonly ? '' : '<button data-a="share">Teilen</button><button data-a="cover">Cover</button><button data-a="del" class="red">Löschen</button>'}</span></div>
     <div class="stage"></div>
     <button class="nav prev" data-a="prev">‹</button><button class="nav next" data-a="next">›</button>`;
   document.body.appendChild(ov);
   document.body.classList.add('noscroll');
   let url;
+  let dirty = false;
   const stage = ov.querySelector('.stage');
   const show = () => {
     if (url) URL.revokeObjectURL(url);
     const m = list[i];
     url = URL.createObjectURL(m.blob);
-    stage.innerHTML = m.type === 'video'
-      ? `<video src="${url}" controls playsinline autoplay></video>`
-      : `<img src="${url}" alt="">`;
-    ov.querySelector('.cnt').textContent = `${i + 1}/${list.length}`;
+    stage.innerHTML = m.type === 'video' ? `<video src="${url}" controls playsinline autoplay></video>` : `<img src="${url}" alt="">`;
+    ov.querySelector('.cnt').textContent = list.length > 1 ? `${i + 1} / ${list.length}` : '';
     ov.querySelector('.prev').hidden = i === 0;
     ov.querySelector('.next').hidden = i === list.length - 1;
   };
-  let dirty = false;
   const close = () => {
     if (url) URL.revokeObjectURL(url);
     ov.remove();
@@ -354,17 +428,17 @@ function openViewer(list, start, onChange) {
     if (a === 'share') {
       const f = new File([m.blob], m.name || `divelog-${m.id}`, { type: m.mime });
       if (navigator.canShare?.({ files: [f] })) navigator.share({ files: [f] }).catch(() => {});
-      else toast('teilen wird hier nicht unterstützt');
+      else toast('Teilen wird hier nicht unterstützt');
     }
     if (a === 'cover' && m.thumb) {
       const d = await db.get('dives', m.diveId);
       d.cover = m.thumb;
       await db.put('dives', d);
       dirty = true;
-      toast('als cover gesetzt');
+      toast('Als Cover gesetzt');
     }
     if (a === 'del') {
-      if (!confirm('Dieses Medium löschen?')) return;
+      if (!confirm('Dieses Foto/Video löschen?')) return;
       await db.del('media', m.id);
       const d = await db.get('dives', m.diveId);
       list.splice(i, 1);
@@ -391,8 +465,12 @@ function openViewer(list, start, onChange) {
 }
 
 // ---------- dive form ----------
-const CURRENTS = ['', 'keine', 'leicht', 'mittel', 'stark'];
-const ENTRIES = ['', 'boot', 'ufer'];
+const CURRENTS = [['', '–'], ['keine', 'Keine'], ['leicht', 'Leicht'], ['mittel', 'Mittel'], ['stark', 'Stark']];
+const ENTRIES = [['', '–'], ['boot', 'Boot'], ['ufer', 'Ufer']];
+const opt = (arr, v) => arr.map(([val, label]) => `<option value="${esc(val)}" ${val === (v || '') ? 'selected' : ''}>${esc(label)}</option>`).join('');
+const field = (name, label, val, attrs = '') =>
+  `<label><span>${label}</span><input name="${name}" value="${esc(val ?? '')}" ${attrs}></label>`;
+const numField = (name, label, val) => field(name, label, val, 'inputmode="decimal" type="text"');
 
 async function diveForm(id) {
   const [dives, sites, settings] = await Promise.all([db.all('dives'), db.all('sites'), db.all('settings')]);
@@ -402,7 +480,7 @@ async function diveForm(id) {
   let d;
   if (id) {
     d = await db.get('dives', id);
-    if (!d) return (location.hash = '#/');
+    if (!d) return (location.hash = '#/log');
   } else {
     const maxNo = dives.reduce((m, x) => Math.max(m, x.no || 0), 0);
     d = {
@@ -415,49 +493,54 @@ async function diveForm(id) {
       suit: S.suit ?? last?.suit ?? '',
       weight: S.weight ?? last?.weight ?? null,
       tank: S.tank ?? last?.tank ?? 12,
-      gas: S.gas ?? last?.gas ?? 'luft',
+      gas: S.gas ?? last?.gas ?? 'Luft',
       startBar: 200,
     };
   }
   sites.sort((a, b) => a.name.localeCompare(b.name));
-  const opt = (arr, v) => arr.map((o) => `<option ${o === (v || '') ? 'selected' : ''}>${esc(o)}</option>`).join('');
-  const f = (name, label, val, attrs = '') =>
-    `<label><span>${label}</span><input name="${name}" value="${esc(val ?? '')}" ${attrs}></label>`;
-  const n = (name, label, val, step = '0.1') => f(name, label, val, `inputmode="decimal" type="text" pattern="[0-9]*[.,]?[0-9]*" data-step="${step}"`);
+  const back = id ? `#/dive/${id}` : '#/log';
 
   $app.innerHTML = `
-    <header class="bar"><a class="back" href="${id ? `#/dive/${id}` : '#/'}">‹ abbrechen</a><h1>${id ? 'bearbeiten' : 'neuer tauchgang'}</h1></header>
+    ${header(id ? 'Bearbeiten' : 'Neuer Tauchgang', { back: [back, 'Abbrechen'] })}
     <form id="f" class="form" autocomplete="off">
-      <div class="row3">${f('no', 'nr.', d.no, 'inputmode="numeric"')}${f('date', 'datum', d.date, 'type="date" required')}${f('time', 'zeit', d.time, 'type="time"')}</div>
-
-      <label><span>tauchplatz</span><select name="siteId" id="siteSel">
-        <option value="">– wählen –</option>
-        ${sites.map((s) => `<option value="${s.id}" ${s.id === d.siteId ? 'selected' : ''}>${esc(s.name)}${s.area ? ' · ' + esc(s.area) : ''}</option>`).join('')}
-        <option value="__new">+ neuer platz …</option></select></label>
-      <div id="newSite" class="sub-block" hidden>
-        <div class="row2">${f('newName', 'name', '', 'placeholder="z. B. Elphinstone"')}${f('newArea', 'gebiet', '', 'placeholder="z. B. Marsa Alam"')}</div>
-        <div class="minimap pick" id="pickMap"></div>
-        <p class="small dim"><button type="button" class="btn tiny" id="gps">⌖ mein standort</button> oder auf die karte tippen <span id="pickInfo"></span></p>
+      <div class="group">
+        <div class="row3">${field('no', 'Nr.', d.no, 'inputmode="numeric"')}${field('date', 'Datum', d.date, 'type="date" required')}${field('time', 'Uhrzeit', d.time, 'type="time"')}</div>
+        <label><span>Tauchplatz</span><select name="siteId" id="siteSel">
+          <option value="">Wählen …</option>
+          ${sites.map((s) => `<option value="${s.id}" ${s.id === d.siteId ? 'selected' : ''}>${esc(s.name)}${s.area ? ' · ' + esc(s.area) : ''}</option>`).join('')}
+          <option value="__new">+ Neuer Platz …</option></select></label>
+        <div id="newSite" class="sub-block" hidden>
+          <div class="row2">${field('newName', 'Name', '', 'placeholder="z. B. Elphinstone"')}${field('newArea', 'Gebiet', '', 'placeholder="z. B. Marsa Alam"')}</div>
+          <div class="minimap pick" id="pickMap"></div>
+          <p class="small muted"><button type="button" class="btn small" id="gps">${icon('gps')} Mein Standort</button> oder auf die Karte tippen <span id="pickInfo"></span></p>
+        </div>
       </div>
 
-      <div class="row2">${n('maxDepth', 'max. tiefe (m)', d.maxDepth)}${n('duration', 'dauer (min)', d.duration, '1')}</div>
-      <div class="row2">${n('waterTemp', 'wasser (°C)', d.waterTemp)}${n('visibility', 'sicht (m)', d.visibility, '1')}</div>
-      <div class="row2">${n('startBar', 'start (bar)', d.startBar, '1')}${n('endBar', 'ende (bar)', d.endBar, '1')}</div>
-      <div class="row2">
-        <label><span>einstieg</span><select name="entry">${opt(ENTRIES, d.entry)}</select></label>
-        <label><span>strömung</span><select name="current">${opt(CURRENTS, d.current)}</select></label>
+      <p class="label">Tauchgang</p>
+      <div class="group">
+        <div class="row2">${numField('maxDepth', 'Max. Tiefe (m)', d.maxDepth)}${numField('duration', 'Dauer (min)', d.duration)}</div>
+        <div class="row2">${numField('waterTemp', 'Wasser (°C)', d.waterTemp)}${numField('visibility', 'Sicht (m)', d.visibility)}</div>
+        <div class="row2">${numField('startBar', 'Start (bar)', d.startBar)}${numField('endBar', 'Ende (bar)', d.endBar)}</div>
+        <div class="row2">
+          <label><span>Einstieg</span><select name="entry">${opt(ENTRIES, d.entry)}</select></label>
+          <label><span>Strömung</span><select name="current">${opt(CURRENTS, d.current)}</select></label>
+        </div>
       </div>
-      ${f('buddy', 'buddy', d.buddy)}
-      ${f('sightings', 'sichtungen (mit komma trennen)', (d.sightings || []).join(', '), 'placeholder="napoleon, schildkröte, delfine"')}
-      <label><span>bewertung</span><div class="rating" id="rating">${[1, 2, 3, 4, 5].map((r) => `<button type="button" data-r="${r}" class="${r <= (d.rating || 0) ? 'on' : ''}">★</button>`).join('')}</div></label>
-      <label><span>notizen</span><textarea name="notes" rows="4">${esc(d.notes)}</textarea></label>
 
-      <details><summary>ausrüstung <span class="dim">${esc([d.suit, d.weight != null && d.weight !== '' ? d.weight + ' kg' : '', d.tank ? d.tank + ' l' : '', d.gas].filter(Boolean).join(' · '))}</span></summary>
-        <div class="row2">${f('suit', 'anzug', d.suit)}${n('weight', 'blei (kg)', d.weight)}</div>
-        <div class="row2">${n('tank', 'flasche (l)', d.tank, '1')}${f('gas', 'gas', d.gas, 'placeholder="luft / nitrox 32"')}</div>
+      <p class="label">Erlebnis</p>
+      <div class="group">
+        ${field('buddy', 'Buddy', d.buddy)}
+        ${field('sightings', 'Sichtungen, mit Komma getrennt', (d.sightings || []).join(', '), 'placeholder="Napoleon, Schildkröte, Delfine"')}
+        <label><span>Bewertung</span><div class="rating" id="rating">${[1, 2, 3, 4, 5].map((r) => `<button type="button" data-r="${r}" class="${r <= (d.rating || 0) ? 'on' : ''}">★</button>`).join('')}</div></label>
+        <label><span>Notizen</span><textarea name="notes" rows="4">${esc(d.notes)}</textarea></label>
+      </div>
+
+      <details class="group"><summary>Ausrüstung <span class="muted">${esc([d.suit, d.weight != null && d.weight !== '' ? d.weight + ' kg' : '', d.tank ? d.tank + ' l' : '', d.gas].filter(Boolean).join(' · '))}</span></summary>
+        <div class="row2">${field('suit', 'Anzug', d.suit)}${numField('weight', 'Blei (kg)', d.weight)}</div>
+        <div class="row2">${numField('tank', 'Flasche (l)', d.tank)}${field('gas', 'Gas', d.gas, 'placeholder="Luft / Nitrox 32"')}</div>
       </details>
 
-      <button class="btn primary block" type="submit">speichern</button>
+      <button class="btn primary block" type="submit">Speichern</button>
     </form>`;
 
   let rating = d.rating || 0;
@@ -468,14 +551,12 @@ async function diveForm(id) {
     qs('#rating').querySelectorAll('button').forEach((x) => x.classList.toggle('on', +x.dataset.r <= rating));
   });
 
-  // inline new site
   let pick = null, pickMap = null, pickMarker = null;
   const setPick = (ll) => {
-    pick = ll;
-    if (pickMarker) pickMarker.setLatLng(ll);
-    else pickMarker = L.marker(ll, { icon: pin(null, true), draggable: true }).addTo(pickMap).on('dragend', (e) => setPick(e.target.getLatLng()));
-    const p = L.latLng(ll);
-    qs('#pickInfo').textContent = `· ${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`;
+    pick = L.latLng(ll);
+    if (pickMarker) pickMarker.setLatLng(pick);
+    else pickMarker = L.marker(pick, { icon: pin(null, true), draggable: true }).addTo(pickMap).on('dragend', (e) => setPick(e.target.getLatLng()));
+    qs('#pickInfo').textContent = `· ${pick.lat.toFixed(5)}, ${pick.lng.toFixed(5)}`;
   };
   qs('#siteSel').addEventListener('change', (e) => {
     const show = e.target.value === '__new';
@@ -491,7 +572,7 @@ async function diveForm(id) {
     try {
       const ll = await locate();
       pickMap.setView(ll, 13);
-      setPick(L.latLng(ll));
+      setPick(ll);
     } catch (e) { toast(e.message); }
   });
 
@@ -500,9 +581,8 @@ async function diveForm(id) {
     const fd = Object.fromEntries(new FormData(e.target));
     let siteId = fd.siteId;
     if (siteId === '__new') {
-      if (!fd.newName.trim()) return toast('bitte einen namen für den platz eingeben');
-      const ll = pick ? L.latLng(pick) : null;
-      const site = { id: db.uid(), name: fd.newName.trim(), area: fd.newArea.trim(), lat: ll?.lat ?? null, lng: ll?.lng ?? null, notes: '' };
+      if (!fd.newName.trim()) return toast('Bitte einen Namen für den Platz eingeben');
+      const site = { id: db.uid(), name: fd.newName.trim(), area: fd.newArea.trim(), lat: pick?.lat ?? null, lng: pick?.lng ?? null, notes: '' };
       await db.put('sites', site);
       siteId = site.id;
     }
@@ -534,32 +614,45 @@ async function diveForm(id) {
     out.createdAt = out.createdAt || Date.now();
     await db.put('dives', out);
     askPersist();
-    toast('gespeichert');
+    toast('Gespeichert');
     location.hash = `#/dive/${out.id}`;
   });
 }
 
-// ---------- map ----------
-async function mapView() {
+// ---------- sites ----------
+async function sitesView() {
   const [sites, dives] = await Promise.all([db.all('sites'), db.all('dives')]);
   const count = {};
-  dives.forEach((d) => d.siteId && (count[d.siteId] = (count[d.siteId] || 0) + 1));
+  const lastDate = {};
+  dives.forEach((d) => {
+    if (!d.siteId) return;
+    count[d.siteId] = (count[d.siteId] || 0) + 1;
+    if (!lastDate[d.siteId] || d.date > lastDate[d.siteId]) lastDate[d.siteId] = d.date;
+  });
+  sites.sort((a, b) => (count[b.id] || 0) - (count[a.id] || 0) || a.name.localeCompare(b.name));
   const placed = sites.filter((s) => s.lat != null);
-  $app.innerHTML = `<div class="mapwrap"><div id="map"></div>
-    <div class="maptools"><span class="mapcount">${placed.length} ${placed.length === 1 ? "platz" : "plätze"}</span><button class="btn primary" id="add">+ platz</button></div>
-    <div class="hint" id="hint" hidden>auf die karte tippen, um den platz zu setzen · <a href="#/map" id="cancel">abbrechen</a></div></div>`;
+
+  $app.innerHTML = `
+    ${header('Tauchplätze', { action: `<button class="btn small" id="add">${icon('plus')} Platz</button>` })}
+    <div class="bigmap"><div id="map"></div><div class="hint" id="hint" hidden>Tippe auf die Karte, um den Platz zu setzen. <a href="#/sites" id="cancel">Abbrechen</a></div></div>
+    ${sites.length ? `<ul class="list sites">${sites
+      .map((s) => `<li><a href="#/site/${s.id}"><span class="cover none">${icon('pin')}</span>
+        <span class="main"><span class="t">${esc(s.name)}</span><span class="s">${esc(s.area || 'Ohne Gebiet')}${lastDate[s.id] ? ' · zuletzt ' + fmtDate(lastDate[s.id]) : ''}</span></span>
+        <span class="no">${count[s.id] || 0}</span></a></li>`)
+      .join('')}</ul>` : `<div class="empty small-empty"><p>Noch keine Plätze. Tippe auf „Platz“ oder lege beim Loggen einen neuen an.</p></div>`}`;
+
   const map = makeMap('map');
   const markers = placed.map((s) =>
     L.marker([s.lat, s.lng], { icon: pin(s.name) })
       .addTo(map)
-      .bindPopup(`<b>${esc(s.name)}</b><br><span class="dim">${esc(s.area || '')}</span><br>${count[s.id] || 0} tauchgänge<br><a href="#/site/${s.id}">öffnen ›</a>`)
+      .bindPopup(`<b>${esc(s.name)}</b><br><span class="muted">${esc(s.area || '')}</span><br>${plural(count[s.id] || 0, 'Tauchgang', 'Tauchgänge')}<br><a href="#/site/${s.id}">Öffnen ›</a>`)
   );
   if (markers.length) map.fitBounds(L.featureGroup(markers).getBounds().pad(0.3), { maxZoom: 12 });
   let adding = false;
   qs('#add').addEventListener('click', () => {
     adding = true;
     qs('#hint').hidden = false;
-    document.getElementById('map').classList.add('crosshair');
+    qs('.bigmap').scrollIntoView({ behavior: 'smooth' });
   });
   qs('#cancel').addEventListener('click', (e) => {
     e.preventDefault();
@@ -573,23 +666,21 @@ async function mapView() {
   setTimeout(() => map.invalidateSize(), 50);
 }
 
-// ---------- site ----------
 async function siteView(id) {
   const site = await db.get('sites', id);
-  if (!site) return (location.hash = '#/map');
+  if (!site) return (location.hash = '#/sites');
   const dives = (await db.byIndex('dives', 'siteId', id)).sort(sortDives);
   const deepest = Math.max(0, ...dives.map((d) => d.maxDepth || 0));
   $app.innerHTML = `
-    <header class="bar"><a class="back" href="#/map">‹ karte</a><a class="btn" href="#/site/${id}/edit">bearbeiten</a></header>
-    <h2 class="title">${esc(site.name)}</h2>
-    <p class="sub">${esc(site.area || '')}${site.lat != null ? ` · <a class="link" href="https://maps.apple.com/?ll=${site.lat},${site.lng}&q=${encodeURIComponent(site.name)}">${site.lat.toFixed(4)}, ${site.lng.toFixed(4)}</a>` : ''}</p>
-    ${site.lat != null ? '<div class="minimap" id="mini"></div>' : '<p class="dim small">Noch keine Position gesetzt.</p>'}
-    <div class="big"><div><b>${dives.length}</b><span>tauchgänge</span></div><div><b>${deepest ? fmt(deepest, '') : '–'}</b><span>m max</span></div></div>
-    ${site.notes ? `<section><h3>// notizen</h3><p class="notes">${esc(site.notes)}</p></section>` : ''}
-    <section><h3>// tauchgänge</h3><ul class="list">${dives
-      .map((d) => `<li><a href="#/dive/${d.id}"><span class="no">#${pad(d.no)}</span><span class="main"><span class="t">${fmtDate(d.date)}</span><span class="s">${fmt(d.maxDepth, 'm')} · ${fmt(d.duration, 'min', 0)}${d.buddy ? ' · ' + esc(d.buddy) : ''}</span></span>${d.cover ? `<img class="cover" src="${blobUrl(d.cover)}" alt="">` : ''}</a></li>`)
-      .join('') || '<li class="dim small">keine</li>'}</ul></section>
-    ${dives.length ? '' : '<p class="danger-zone"><button class="btn danger" id="del">platz löschen</button></p>'}`;
+    ${header('', { back: ['#/sites', 'Tauchplätze'], action: `<a class="btn small" href="#/site/${id}/edit">Bearbeiten</a>` })}
+    <p class="eyebrow">${esc(site.area || 'Tauchplatz')}</p>
+    <h1 class="page tight">${esc(site.name)}</h1>
+    ${site.lat != null ? `<p class="sub"><a class="link" href="https://maps.apple.com/?ll=${site.lat},${site.lng}&q=${encodeURIComponent(site.name)}">${site.lat.toFixed(4)}, ${site.lng.toFixed(4)} · In Karten öffnen</a></p><div class="minimap" id="mini"></div>` : '<p class="sub">Noch keine Position gesetzt.</p>'}
+    <div class="stats4 two"><div><b>${dives.length}</b><span>Tauchgänge</span></div><div><b>${deepest ? fmt(deepest, '') : '–'}</b><span>m tiefster</span></div></div>
+    ${site.notes ? `<p class="label">Notizen</p><p class="notes card">${esc(site.notes)}</p>` : ''}
+    <p class="label">Tauchgänge</p>
+    ${dives.length ? `<ul class="list">${dives.map((d) => diveRow(d, site)).join('')}</ul>` : '<p class="muted small">Noch keine Tauchgänge an diesem Platz.</p>'}
+    ${dives.length ? '' : '<p class="danger-zone"><button class="btn ghost danger" id="del">Platz löschen</button></p>'}`;
   if (site.lat != null) {
     const map = makeMap('mini', [site.lat, site.lng], 12);
     L.marker([site.lat, site.lng], { icon: pin(null, true) }).addTo(map);
@@ -597,24 +688,27 @@ async function siteView(id) {
   qs('#del')?.addEventListener('click', async () => {
     if (!confirm(`Platz „${site.name}“ löschen?`)) return;
     await db.del('sites', id);
-    location.hash = '#/map';
+    location.hash = '#/sites';
   });
 }
 
 async function siteForm(id) {
   const p = params();
   const site = id ? await db.get('sites', id) : { name: '', area: '', notes: '', lat: num(p.get('lat')), lng: num(p.get('lng')) };
-  if (!site) return (location.hash = '#/map');
+  if (!site) return (location.hash = '#/sites');
   const others = (await db.all('sites')).filter((s) => s.id !== id && s.lat != null);
   $app.innerHTML = `
-    <header class="bar"><a class="back" href="${id ? `#/site/${id}` : '#/map'}">‹ abbrechen</a><h1>${id ? 'platz bearbeiten' : 'neuer platz'}</h1></header>
+    ${header(id ? 'Platz bearbeiten' : 'Neuer Platz', { back: [id ? `#/site/${id}` : '#/sites', 'Abbrechen'] })}
     <form id="f" class="form" autocomplete="off">
-      <label><span>name</span><input name="name" required value="${esc(site.name)}" placeholder="z. B. Abu Dabbab"></label>
-      <label><span>gebiet</span><input name="area" value="${esc(site.area)}" placeholder="z. B. Marsa Alam"></label>
+      <div class="group">
+        <label><span>Name</span><input name="name" required value="${esc(site.name)}" placeholder="z. B. Abu Dabbab"></label>
+        <label><span>Gebiet</span><input name="area" value="${esc(site.area)}" placeholder="z. B. Marsa Alam"></label>
+      </div>
+      <p class="label">Position</p>
       <div class="minimap pick" id="pickMap"></div>
-      <p class="small dim"><button type="button" class="btn tiny" id="gps">⌖ mein standort</button> auf die karte tippen oder pin ziehen <span id="info"></span></p>
-      <label><span>notizen</span><textarea name="notes" rows="3" placeholder="einstieg, riff, besonderheiten">${esc(site.notes)}</textarea></label>
-      <button class="btn primary block" type="submit">speichern</button>
+      <p class="small muted"><button type="button" class="btn small" id="gps">${icon('gps')} Mein Standort</button> Auf die Karte tippen oder den Pin ziehen <span id="info"></span></p>
+      <div class="group"><label><span>Notizen</span><textarea name="notes" rows="3" placeholder="Einstieg, Riff, Besonderheiten">${esc(site.notes)}</textarea></label></div>
+      <button class="btn primary block" type="submit">Speichern</button>
     </form>`;
   let ll = site.lat != null ? L.latLng(site.lat, site.lng) : null;
   const map = makeMap('pickMap', ll || RED_SEA, ll ? 13 : 6);
@@ -640,8 +734,123 @@ async function siteForm(id) {
     const fd = Object.fromEntries(new FormData(e.target));
     const out = { ...site, id: site.id || db.uid(), name: fd.name.trim(), area: fd.area.trim(), notes: fd.notes.trim(), lat: ll?.lat ?? null, lng: ll?.lng ?? null };
     await db.put('sites', out);
-    toast('gespeichert');
+    toast('Gespeichert');
     location.hash = `#/site/${out.id}`;
+  });
+}
+
+// ---------- certifications (Brevets) ----------
+const AGENCIES = ['PADI', 'SSI', 'CMAS', 'VDST', 'NAUI', 'SDI / TDI', 'RAID', 'BSAC', 'GUE', 'Andere'];
+const LEVELS = [
+  'Open Water Diver', 'Advanced Open Water Diver', 'Rescue Diver', 'Divemaster', 'Instructor',
+  'CMAS * (Bronze)', 'CMAS ** (Silber)', 'CMAS *** (Gold)',
+  'Enriched Air Nitrox', 'Deep Diver', 'Wreck Diver', 'Night Diver', 'Drift Diver',
+  'Peak Performance Buoyancy', 'Underwater Photographer', 'Emergency First Response', 'Perfect Buoyancy',
+];
+
+async function certCard(c, owner, big = false) {
+  return `<div class="cert ${big ? 'big' : ''}">
+    <div class="cert-top"><span class="agency">${esc(c.agency || 'Brevet')}</span>${icon('wave', 'cert-wave')}</div>
+    <div class="cert-level">${esc(c.level || '')}</div>
+    <div class="cert-bottom">
+      <div><span>Taucher</span><b>${esc(c.holder || owner || '–')}</b></div>
+      <div><span>Nr.</span><b>${esc(c.number || '–')}</b></div>
+      <div><span>Datum</span><b>${c.date ? fmtDate(c.date) : '–'}</b></div>
+    </div>
+  </div>`;
+}
+
+async function certsView() {
+  const [certs, owner] = await Promise.all([db.all('certs'), db.getSetting('owner', '')]);
+  certs.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const cards = await Promise.all(certs.map((c) => certCard(c, owner)));
+  $app.innerHTML = `
+    ${header('Brevets', { action: `<a class="btn small" href="#/cert/new">${icon('plus')} Neu</a>` })}
+    ${certs.length ? `<p class="sub">Tippe auf ein Brevet, um es an der Tauchbasis vorzuzeigen.</p>
+      <div class="certs">${certs.map((c, i) => `<a href="#/cert/${c.id}">${cards[i]}</a>`).join('')}</div>`
+      : `<div class="empty">${icon('card', 'big-ic')}<p>Hinterlege hier eure Tauchscheine, damit ihr sie an der Basis immer dabei habt.</p>
+        <a class="btn primary" href="#/cert/new">Brevet hinzufügen</a></div>`}`;
+}
+
+async function certView(id) {
+  const [c, owner] = await Promise.all([db.get('certs', id), db.getSetting('owner', '')]);
+  if (!c) return (location.hash = '#/certs');
+  const photos = [c.front && { blob: c.front, type: 'image' }, c.back && { blob: c.back, type: 'image' }].filter(Boolean);
+  const row = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : '');
+  $app.innerHTML = `
+    ${header('', { back: ['#/certs', 'Brevets'], action: `<a class="btn small" href="#/cert/${id}/edit">Bearbeiten</a>` })}
+    ${await certCard(c, owner, true)}
+    ${photos.length ? `<p class="label">Fotos der Karte</p><div class="cert-photos">${photos.map((p, i) => `<button data-i="${i}"><img src="${blobUrl(p.blob)}" alt=""><span>${i === 0 && c.front ? 'Vorderseite' : 'Rückseite'}</span></button>`).join('')}</div>` : ''}
+    <p class="label">Details</p>
+    <dl class="kv card">
+      ${row('Organisation', esc(c.agency))}
+      ${row('Stufe', esc(c.level))}
+      ${row('Brevet-Nr.', esc(c.number))}
+      ${row('Datum', c.date ? fmtDate(c.date) : '')}
+      ${row('Tauchlehrer', esc(c.instructor))}
+      ${row('Tauchbasis', esc(c.center))}
+      ${row('Notizen', esc(c.notes))}
+    </dl>
+    <p class="danger-zone"><button class="btn ghost danger" id="del">Brevet löschen</button></p>`;
+  qs('.cert-photos')?.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b) openViewer(photos, +b.dataset.i, () => {}, { readonly: true });
+  });
+  qs('#del').addEventListener('click', async () => {
+    if (!confirm('Dieses Brevet löschen?')) return;
+    await db.del('certs', id);
+    location.hash = '#/certs';
+  });
+}
+
+async function certForm(id) {
+  const owner = await db.getSetting('owner', '');
+  const c = id ? await db.get('certs', id) : { agency: 'PADI', holder: owner };
+  if (!c) return (location.hash = '#/certs');
+  const photos = { front: c.front || null, back: c.back || null };
+  const photoSlot = (k, label) => `<label class="photo-slot" id="slot-${k}">
+      <input type="file" accept="image/*" data-k="${k}" hidden>
+      ${photos[k] ? `<img src="${blobUrl(photos[k])}" alt="">` : `${icon('plus')}`}<span>${label}</span></label>`;
+  $app.innerHTML = `
+    ${header(id ? 'Brevet bearbeiten' : 'Neues Brevet', { back: [id ? `#/cert/${id}` : '#/certs', 'Abbrechen'] })}
+    <form id="f" class="form" autocomplete="off">
+      <div class="group">
+        <div class="row2">
+          <label><span>Organisation</span><select name="agency">${AGENCIES.map((a) => `<option ${a === c.agency ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
+          ${field('date', 'Datum', c.date, 'type="date"')}
+        </div>
+        ${field('level', 'Stufe', c.level, 'list="levels" required placeholder="z. B. Advanced Open Water Diver"')}
+        <datalist id="levels">${LEVELS.map((l) => `<option value="${esc(l)}">`).join('')}</datalist>
+        <div class="row2">${field('number', 'Brevet-Nr.', c.number)}${field('holder', 'Name auf der Karte', c.holder)}</div>
+      </div>
+      <p class="label">Optional</p>
+      <div class="group">
+        <div class="row2">${field('instructor', 'Tauchlehrer', c.instructor)}${field('center', 'Tauchbasis', c.center)}</div>
+        <label><span>Notizen</span><textarea name="notes" rows="2">${esc(c.notes)}</textarea></label>
+      </div>
+      <p class="label">Fotos der Karte</p>
+      <div class="cert-photos">${photoSlot('front', 'Vorderseite')}${photoSlot('back', 'Rückseite')}</div>
+      <button class="btn primary block" type="submit">Speichern</button>
+    </form>`;
+  $app.querySelectorAll('.photo-slot input').forEach((inp) =>
+    inp.addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const k = e.target.dataset.k;
+      photos[k] = await imageThumb(file, 1600, 0.85);
+      const slot = qs(`#slot-${k}`);
+      slot.querySelector('img, svg')?.remove();
+      slot.insertAdjacentHTML('afterbegin', `<img src="${blobUrl(photos[k])}" alt="">`);
+    })
+  );
+  qs('#f').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = Object.fromEntries(new FormData(e.target));
+    const out = { ...c, id: c.id || db.uid(), ...Object.fromEntries(Object.entries(fd).map(([k, v]) => [k, v.trim()])), front: photos.front, back: photos.back, updatedAt: Date.now() };
+    await db.put('certs', out);
+    askPersist();
+    toast('Gespeichert');
+    location.hash = `#/cert/${out.id}`;
   });
 }
 
@@ -654,35 +863,37 @@ async function statsView() {
   const minBy = (k) => dives.reduce((a, b) => (b[k] != null && (a?.[k] == null || b[k] < a[k]) ? b : a), null);
   const sum = (a) => a.reduce((s, x) => s + x, 0);
   const avg = (a) => (a.length ? sum(a) / a.length : null);
-  const link = (d, v) => (d ? `<a class="link" href="#/dive/${d.id}">${v}</a> <span class="dim">#${pad(d.no)}</span>` : '–');
+  const link = (d, v) => (d ? `<a class="link" href="#/dive/${d.id}">${v}</a> <span class="muted">#${d.no ?? ''}</span>` : '–');
   const bars = (entries) => {
     const max = Math.max(1, ...entries.map((e) => e[1]));
-    return entries.map(([k, v]) => `<div class="barrow"><span class="k">${esc(k)}</span><span class="b">${'█'.repeat(Math.max(1, Math.round((v / max) * 16)))}</span><span class="v">${v}</span></div>`).join('');
+    return `<div class="card bars">${entries.map(([k, v]) => `<div class="barrow"><span class="k">${esc(k)}</span><span class="b"><i style="width:${(v / max) * 100}%"></i></span><span class="v">${v}</span></div>`).join('')}</div>`;
   };
   const top = (arr, n = 6) => Object.entries(arr.reduce((m, k) => ((m[k] = (m[k] || 0) + 1), m), {})).sort((a, b) => b[1] - a[1]).slice(0, n);
+  const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
   const deep = maxBy('maxDepth'), long = maxBy('duration'), cold = minBy('waterTemp'), warm = maxBy('waterTemp');
   const time = sum(vals('duration'));
   $app.innerHTML = `
-    <header class="bar"><h1>~/stats</h1></header>
-    ${!dives.length ? '<p class="dim">Noch keine Daten. Logge deinen ersten Tauchgang.</p>' : `
-    <div class="big">
-      <div><b>${dives.length}</b><span>tauchgänge</span></div>
-      <div><b>${hm(time).replace(' h', '')}</b><span>h unter wasser</span></div>
-      <div><b>${new Set(dives.map((d) => d.siteId).filter(Boolean)).size}</b><span>plätze</span></div>
+    ${header('Statistik', { back: ['#/', 'Start'] })}
+    ${!dives.length ? '<p class="muted">Noch keine Daten. Logge deinen ersten Tauchgang.</p>' : `
+    <div class="stats4 three">
+      <div><b>${dives.length}</b><span>Tauchgänge</span></div>
+      <div><b>${hours(time)}</b><span>Stunden</span></div>
+      <div><b>${new Set(dives.map((d) => d.siteId).filter(Boolean)).size}</b><span>Plätze</span></div>
     </div>
-    <section><h3>// rekorde</h3><dl class="kv">
-      <dt>tiefster</dt><dd>${link(deep, fmt(deep?.maxDepth, 'm'))}</dd>
-      <dt>längster</dt><dd>${link(long, fmt(long?.duration, 'min', 0))}</dd>
-      <dt>kältester</dt><dd>${link(cold, fmt(cold?.waterTemp, '°C', 0))}</dd>
-      <dt>wärmster</dt><dd>${link(warm, fmt(warm?.waterTemp, '°C', 0))}</dd>
-      <dt>ø tiefe</dt><dd>${fmt(avg(vals('maxDepth')), 'm')}</dd>
-      <dt>ø dauer</dt><dd>${fmt(avg(vals('duration')), 'min', 0)}</dd>
-    </dl></section>
-    <section><h3>// pro jahr</h3>${bars(top(dives.map((d) => (d.date || '').slice(0, 4)), 20).sort((a, b) => b[0].localeCompare(a[0])))}</section>
-    <section><h3>// top plätze</h3>${bars(top(dives.filter((d) => d.siteId).map((d) => siteMap.get(d.siteId)?.name || '?')))}</section>
-    ${dives.some((d) => d.sightings?.length) ? `<section><h3>// sichtungen</h3>${bars(top(dives.flatMap((d) => (d.sightings || []).map((s) => s.toLowerCase())), 10))}</section>` : ''}
-    ${dives.some((d) => d.buddy) ? `<section><h3>// buddies</h3>${bars(top(dives.filter((d) => d.buddy).map((d) => d.buddy)))}</section>` : ''}
+    <p class="label">Rekorde</p>
+    <dl class="kv card">
+      <dt>Tiefster</dt><dd>${link(deep, fmt(deep?.maxDepth, 'm'))}</dd>
+      <dt>Längster</dt><dd>${link(long, fmt(long?.duration, 'min', 0))}</dd>
+      <dt>Kältester</dt><dd>${link(cold, fmt(cold?.waterTemp, '°C', 0))}</dd>
+      <dt>Wärmster</dt><dd>${link(warm, fmt(warm?.waterTemp, '°C', 0))}</dd>
+      <dt>Ø Tiefe</dt><dd>${fmt(avg(vals('maxDepth')), 'm')}</dd>
+      <dt>Ø Dauer</dt><dd>${fmt(avg(vals('duration')), 'min', 0)}</dd>
+    </dl>
+    <p class="label">Pro Jahr</p>${bars(top(dives.map((d) => (d.date || '').slice(0, 4)), 20).sort((a, b) => b[0].localeCompare(a[0])))}
+    <p class="label">Top-Plätze</p>${bars(top(dives.filter((d) => d.siteId).map((d) => siteMap.get(d.siteId)?.name || '?')))}
+    ${dives.some((d) => d.sightings?.length) ? `<p class="label">Sichtungen</p>${bars(top(dives.flatMap((d) => (d.sightings || []).map((s) => cap(s.toLowerCase()))), 10))}` : ''}
+    ${dives.some((d) => d.buddy) ? `<p class="label">Buddies</p>${bars(top(dives.filter((d) => d.buddy).map((d) => d.buddy)))}` : ''}
     `}`;
 }
 
@@ -696,32 +907,35 @@ async function setupView() {
   const f = (k, label, ph = '', attrs = '') =>
     `<label><span>${label}</span><input name="${k}" value="${esc(settings[k] ?? '')}" placeholder="${ph}" ${attrs}></label>`;
   $app.innerHTML = `
-    <header class="bar"><h1>~/setup</h1></header>
-    ${standalone ? '' : `<div class="callout"><b>tipp:</b> In Safari auf <b>Teilen</b> → <b>Zum Home-Bildschirm</b> tippen. Dann läuft divelog als App im Vollbild, und eure Daten sind dauerhaft gesichert.</div>`}
+    ${header('Einstellungen', { back: ['#/', 'Start'] })}
+    ${standalone ? '' : `<div class="callout">In Safari auf <b>Teilen</b> und dann <b>Zum Home-Bildschirm</b> tippen. Dann läuft Dive Log als App im Vollbild, und eure Daten bleiben dauerhaft gespeichert.</div>`}
     <form id="f" class="form" autocomplete="off">
-      <h3>// profil</h3>
-      <div class="row2">${f('owner', 'dein name', 'oli')}${f('buddy', 'standard-buddy', '')}</div>
-      ${f('startNo', 'erste tauchgang-nr.', '1', 'inputmode="numeric"')}
-      <p class="small dim">Falls ihr schon Tauchgänge im alten Logbuch habt: hier die nächste Nummer eintragen.</p>
-      <h3>// standard-ausrüstung</h3>
-      <div class="row2">${f('suit', 'anzug', '5 mm lang')}${f('weight', 'blei (kg)', '6', 'inputmode="decimal"')}</div>
-      <div class="row2">${f('tank', 'flasche (l)', '12', 'inputmode="numeric"')}${f('gas', 'gas', 'luft')}</div>
-      <button class="btn primary block" type="submit">speichern</button>
-    </form>
-    <section><h3>// daten</h3>
-      <dl class="kv">
-        <dt>belegt</dt><dd>${est ? mb(est.usage || 0) : '–'}${est?.quota ? ` <span class="dim">von ${mb(est.quota)}</span>` : ''}</dd>
-        <dt>dauerhaft</dt><dd>${persisted ? 'ja' : standalone ? 'ja (home-bildschirm)' : '<span class="red">nein</span>'}</dd>
-      </dl>
-      <p class="small dim">Alle Daten liegen nur auf diesem iPhone. Macht regelmäßig ein Backup, z. B. nach jedem Urlaub, und speichert es in iCloud Drive.</p>
-      <div class="btnrow">
-        <button class="btn" id="exp">backup ohne videos</button>
-        <button class="btn" id="expAll">backup komplett</button>
-        <label class="btn">backup laden<input type="file" id="imp" accept=".zip,application/zip" hidden></label>
+      <p class="label">Profil</p>
+      <div class="group">
+        <div class="row2">${f('owner', 'Dein Name', 'Oli')}${f('buddy', 'Standard-Buddy', '')}</div>
+        ${f('startNo', 'Nummer des ersten Tauchgangs', '1', 'inputmode="numeric"')}
+        <p class="small muted">Falls ihr schon Tauchgänge im alten Logbuch habt, tragt hier die nächste Nummer ein.</p>
       </div>
-      <p class="small" id="bstatus"></p>
-    </section>
-    <p class="small dim center">divelog v${VERSION} · open source · daten bleiben lokal</p>`;
+      <p class="label">Standard-Ausrüstung</p>
+      <div class="group">
+        <div class="row2">${f('suit', 'Anzug', '5 mm lang')}${f('weight', 'Blei (kg)', '6', 'inputmode="decimal"')}</div>
+        <div class="row2">${f('tank', 'Flasche (l)', '12', 'inputmode="numeric"')}${f('gas', 'Gas', 'Luft')}</div>
+      </div>
+      <button class="btn primary block" type="submit">Speichern</button>
+    </form>
+    <p class="label">Daten &amp; Backup</p>
+    <dl class="kv card">
+      <dt>Belegt</dt><dd>${est ? mb(est.usage || 0) : '–'}${est?.quota ? ` <span class="muted">von ${mb(est.quota)}</span>` : ''}</dd>
+      <dt>Dauerhaft</dt><dd>${persisted ? 'Ja' : standalone ? 'Ja (Home-Bildschirm)' : '<span class="red">Nein</span>'}</dd>
+    </dl>
+    <p class="small muted">Alle Daten liegen nur auf diesem iPhone. Macht regelmäßig ein Backup, zum Beispiel nach jedem Urlaub, und speichert es in iCloud Drive.</p>
+    <div class="btnrow">
+      <button class="btn small" id="exp">Backup ohne Videos</button>
+      <button class="btn small" id="expAll">Backup komplett</button>
+      <label class="btn small">Backup laden<input type="file" id="imp" accept=".zip,application/zip" hidden></label>
+    </div>
+    <p class="small" id="bstatus"></p>
+    <p class="small muted center">Dive Log v${VERSION} · Open Source · Daten bleiben lokal</p>`;
 
   qs('#f').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -731,7 +945,7 @@ async function setupView() {
       if (val === null || val === '') await db.del('settings', k);
       else await db.setSetting(k, val);
     }
-    toast('gespeichert');
+    toast('Gespeichert');
   });
   const status = qs('#bstatus');
   qs('#exp').addEventListener('click', () => exportBackup(false, status));
@@ -742,7 +956,7 @@ async function setupView() {
     if (!confirm('Backup einlesen? Vorhandene Einträge bleiben erhalten, gleiche Einträge werden überschrieben.')) return;
     try {
       await importBackup(file, status);
-      toast('backup geladen');
+      toast('Backup geladen');
       setTimeout(() => (location.hash = '#/'), 600);
     } catch (err) {
       status.innerHTML = `<span class="red">${esc(err.message)}</span>`;
@@ -754,21 +968,26 @@ const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/heic': 'heic', 'vi
 const extFor = (m) => EXT[m.mime] || (m.name?.split('.').pop() || 'bin').toLowerCase();
 
 async function exportBackup(withVideos, status) {
-  status.textContent = 'sammle daten …';
-  const [dives, sites, media, settings] = await Promise.all(['dives', 'sites', 'media', 'settings'].map(db.all));
+  status.textContent = 'Sammle Daten …';
+  const [dives, sites, media, settings, certs] = await Promise.all(['dives', 'sites', 'media', 'settings', 'certs'].map(db.all));
   const included = media.filter((m) => withVideos || m.type !== 'video');
   const meta = included.map(({ blob, thumb, ...m }) => ({ ...m, file: `media/${m.id}.${extFor(m)}`, thumbFile: thumb ? `thumbs/${m.id}.jpg` : null }));
-  const data = { app: 'divelog', format: 1, version: VERSION, exportedAt: new Date().toISOString(), dives: dives.map(({ cover, ...d }) => d), sites, settings, media: meta };
+  const certMeta = certs.map(({ front, back, ...c }) => ({ ...c, frontFile: front ? `certs/${c.id}-front.jpg` : null, backFile: back ? `certs/${c.id}-back.jpg` : null }));
+  const data = { app: 'divelog', format: 2, version: VERSION, exportedAt: new Date().toISOString(), dives: dives.map(({ cover, ...d }) => d), sites, settings, media: meta, certs: certMeta };
   const files = [{ name: 'divelog.json', data: JSON.stringify(data, null, 1) }];
   included.forEach((m, i) => {
     files.push({ name: meta[i].file, data: m.blob });
     if (m.thumb) files.push({ name: meta[i].thumbFile, data: m.thumb });
   });
-  const zip = await createZip(files, (i, n) => (status.textContent = `packe ${i}/${n} …`));
+  certs.forEach((c, i) => {
+    if (c.front) files.push({ name: certMeta[i].frontFile, data: c.front });
+    if (c.back) files.push({ name: certMeta[i].backFile, data: c.back });
+  });
+  const zip = await createZip(files, (i, n) => (status.textContent = `Packe ${i} von ${n} …`));
   const name = `divelog-${today()}${withVideos ? '-komplett' : ''}.zip`;
   const file = new File([zip], name, { type: 'application/zip' });
-  status.innerHTML = `fertig: ${(zip.size / 1024 / 1024).toFixed(1)} MB · <button class="btn tiny primary" id="save">speichern</button>`;
-  // Sharing needs a fresh tap on iOS, so the user taps "speichern".
+  status.innerHTML = `Fertig: ${(zip.size / 1024 / 1024).toFixed(1)} MB <button class="btn small primary" id="save">Speichern</button>`;
+  // Sharing needs a fresh tap on iOS, so the user taps "Speichern".
   qs('#save').addEventListener('click', async () => {
     if (navigator.canShare?.({ files: [file] })) {
       try { await navigator.share({ files: [file], title: name }); } catch {}
@@ -783,21 +1002,26 @@ async function exportBackup(withVideos, status) {
 }
 
 async function importBackup(file, status) {
-  status.textContent = 'lese backup …';
+  status.textContent = 'Lese Backup …';
   const entries = await readZip(file);
   const jsonBlob = entries.get('divelog.json');
   if (!jsonBlob) throw new Error('divelog.json fehlt im Backup');
   const data = JSON.parse(await jsonBlob.text());
-  if (data.app !== 'divelog') throw new Error('Kein divelog-Backup');
+  if (data.app !== 'divelog') throw new Error('Kein Dive-Log-Backup');
+  const img = (name) => (name && entries.get(name) ? new Blob([entries.get(name)], { type: 'image/jpeg' }) : null);
   for (const s of data.sites || []) await db.put('sites', s);
   for (const s of data.settings || []) await db.put('settings', s);
+  for (const c of data.certs || []) {
+    const { frontFile, backFile, ...rest } = c;
+    await db.put('certs', { ...rest, front: img(frontFile), back: img(backFile) });
+  }
   const covers = {};
   let i = 0;
   for (const m of data.media || []) {
-    status.textContent = `medien ${++i}/${data.media.length} …`;
+    status.textContent = `Medien ${++i} von ${data.media.length} …`;
     const blob = entries.get(m.file);
     if (!blob) continue;
-    const thumb = m.thumbFile && entries.get(m.thumbFile) ? new Blob([entries.get(m.thumbFile)], { type: 'image/jpeg' }) : null;
+    const thumb = img(m.thumbFile);
     const { file: _f, thumbFile: _t, ...rest } = m;
     await db.put('media', { ...rest, blob: new Blob([blob], { type: m.mime }), thumb });
     if (thumb && !covers[m.diveId]) covers[m.diveId] = thumb;
@@ -807,7 +1031,7 @@ async function importBackup(file, status) {
     await db.put('dives', { ...d, cover: existing?.cover || covers[d.id] || null });
   }
   await askPersist();
-  status.textContent = `${(data.dives || []).length} tauchgänge, ${(data.media || []).length} medien geladen`;
+  status.textContent = `${(data.dives || []).length} Tauchgänge, ${(data.media || []).length} Medien, ${(data.certs || []).length} Brevets geladen`;
 }
 
 // ---------- boot ----------

@@ -1,6 +1,6 @@
 {
-  "name": "divelog",
-  "short_name": "divelog",
+  "name": "Dive Log",
+  "short_name": "Dive Log",
   "description": "Persönliches Tauch-Logbuch",
   "start_url": "./",
   "scope": "./",

@@ -1,6 +1,6 @@
 // Tiny IndexedDB wrapper. All data stays on the device.
 const DB_NAME = 'divelog';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 let dbPromise;
 
 function open() {
@@ -19,6 +19,7 @@ function open() {
         m.createIndex('diveId', 'diveId');
       }
       if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', { keyPath: 'key' });
+      if (!db.objectStoreNames.contains('certs')) db.createObjectStore('certs', { keyPath: 'id' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
