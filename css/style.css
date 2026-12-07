@@ -8,8 +8,6 @@
   --navy: #0b1f45;
   --navy-2: #13306b;
   --blue: #4a7dff;
-  --flag: #e0242b;
-  --flag-soft: #a3403f;
   --red: #ff453a;
   --radius: 14px;
   --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Helvetica Neue', Arial, sans-serif;
@@ -173,7 +171,7 @@ summary .muted { font-size: 13px; font-weight: 400; margin-left: 6px; }
 .leaflet-control-layers-toggle { filter: invert(1); width: 36px !important; height: 36px !important; background-size: 20px !important; }
 .leaflet-control-attribution { background: rgba(0,0,0,.6) !important; color: #666 !important; font-size: 10px; }
 .leaflet-control-attribution a { color: #888 !important; }
-.pin span { display: block; width: 16px; height: 12px; border-radius: 2px; background: linear-gradient(37deg, var(--flag) 40%, #fff 40%, #fff 60%, var(--flag) 60%); box-shadow: 0 0 0 2px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.6); }
+.pin span { display: block; width: 14px; height: 14px; border-radius: 50%; background: var(--blue); border: 2px solid #fff; box-shadow: 0 0 0 2px rgba(0,0,0,.5), 0 2px 6px rgba(0,0,0,.6); box-sizing: border-box; }
 .pin.active span { transform: scale(1.4); }
 .pin b { position: absolute; left: 19px; top: -2px; white-space: nowrap; font-weight: 500; font-size: 12px; color: #fff; text-shadow: 0 0 4px #000, 0 0 4px #000; }
 
@@ -259,14 +257,11 @@ nav.tabs a.on svg { color: var(--blue); }
 .pluscode { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
 .codes { margin-bottom: 4px; }
 
-/* diver flag red accents (toned down; the logo keeps the full flag red) */
+/* heading flag */
 .hero-title .flag { width: 30px; height: 30px; vertical-align: -3px; margin-right: 10px; }
-.hero::before { content: ''; position: absolute; top: -40px; right: 34px; width: 22px; height: 240px; background: var(--flag-soft); opacity: .28; transform: rotate(-38deg); }
 .btn.primary .ic { stroke-width: 2.4; }
 .list.sites .no { background: var(--navy-2); color: #fff; }
 .badge-std { background: var(--navy-2); color: #fff; }
-.cert::after { content: ''; position: absolute; top: -30px; right: 46px; width: 14px; height: 200px; background: var(--flag-soft); opacity: .3; transform: rotate(-38deg); }
-.cert-wave { display: none; }
 .update-bar { background: var(--blue); }
 .hero > div { position: relative; z-index: 1; }
 .cert > div { position: relative; z-index: 1; }
@@ -274,11 +269,7 @@ nav.tabs a.on svg { color: var(--blue); }
 /* knowledge tab */
 .tile-link.wide { grid-column: 1 / -1; min-height: 0; }
 .tile-link.wide b { margin-top: 10px; }
-.quiz-cta { display: flex; align-items: center; gap: 14px; padding: 16px; margin: 14px 0 18px; }
-.quiz-cta > .ic:first-child { width: 28px; height: 28px; color: var(--blue); flex: none; }
-.quiz-cta div { flex: 1; display: flex; flex-direction: column; }
-.quiz-cta span { color: var(--muted); font-size: 13px; }
-.quiz-cta .chev, .topic .chev { width: 18px; height: 18px; color: #5a5a60; flex: none; }
+.topic .chev { width: 18px; height: 18px; color: #5a5a60; flex: none; }
 .learn { display: flex; flex-direction: column; gap: 10px; }
 .topic { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 .topic summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 15px 16px; cursor: pointer; }
@@ -294,8 +285,19 @@ nav.tabs a.on svg { color: var(--blue); }
 .topic > p { padding: 0 16px 14px; margin: 0; }
 .quiz-prog { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; margin: 6px 0 8px; }
 .quiz-prog i { display: block; height: 100%; background: var(--blue); transition: width .25s; }
-.quiz { width: 100%; min-height: 240px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; padding: 28px 22px; margin: 10px 0 14px; text-align: center; color: inherit; font: inherit; }
-.quiz b { font-size: 24px; line-height: 1.2; }
-.quiz p { margin: 0; line-height: 1.5; color: #e6e6ea; }
-.quiz .tap { margin-top: 10px; }
-.quiz-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.check { padding: 16px; margin: 6px 0 18px; }
+.check-head { display: flex; align-items: center; gap: 12px; }
+.check-head div { flex: 1; display: flex; flex-direction: column; }
+.check-head b { font-size: 18px; }
+.check-head span { color: var(--muted); font-size: 13px; }
+.check .quiz-prog { margin: 12px 0 4px; }
+.check-group p { margin: 14px 0 4px; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.check-group p i { font-style: normal; font-weight: 700; color: #fff; background: var(--navy-2); width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; font-size: 12px; }
+.tick { display: flex; align-items: center; gap: 12px; padding: 9px 0; font-size: 15px; cursor: pointer; }
+.tick input { position: absolute; opacity: 0; pointer-events: none; }
+.tick span { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid #4a4a50; display: grid; place-items: center; }
+.tick input:checked + span { background: var(--blue); border-color: var(--blue); }
+.tick input:checked + span::after { content: ''; width: 6px; height: 11px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-1px, -1px); }
+.tick input:checked ~ * , .tick:has(input:checked) { color: var(--muted); }
+.check-foot { margin: 10px 0 0; }
+.learn-foot { margin: 18px 0 0; text-align: center; }
