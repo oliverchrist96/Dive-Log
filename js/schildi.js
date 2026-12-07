@@ -2,6 +2,12 @@
 // and presents the patch notes once after an update.
 
 export const CHANGELOG = [
+  { v: '0.11.0', notes: [
+    'Das Menü unten bleibt jetzt fest an seinem Platz.',
+    'Der Startreiter heißt Basis und hat eine Tauchmaske. Die Einstellungen haben ein Zahnrad.',
+    'Franzi ist als Buddy fest eingetragen.',
+    'Backups gehen mit einem Tipp in die iCloud, und ihr könnt eure Tauchgänge direkt an euren Buddy schicken.',
+  ] },
   { v: '0.10.0', notes: [
     'Ich bin jetzt da! Ich sag kurz Hallo, wenn ihr die App öffnet.',
     'Nach einem Update erzähle ich euch, was neu ist. So wie jetzt.',
@@ -37,6 +43,7 @@ const LINES = {
     'Wer war heute der bessere Buddy?',
     'Ich schwimm dann mal mit, ja?',
     'Das Rote Meer vermisst dich.',
+    'Schildiii, Schlildi-Schillldiii, Schildiii-Schildooo-Schildaaa!',
   ],
   morning: ['Guten Morgen! Früher Tauchgang heute?', 'Morgens ist das Riff am ruhigsten.'],
   evening: ['Feierabend. Zeit, den Tauchgang zu loggen.', 'Schönen Abend! Wie war es unter Wasser?'],
@@ -59,6 +66,10 @@ function pickLine() {
   if (h >= 5 && h < 10) pool.push(...LINES.morning, ...LINES.morning);
   else if (h >= 18 && h < 23) pool.push(...LINES.evening, ...LINES.evening);
   else if (h >= 23 || h < 5) pool.push(...LINES.night, ...LINES.night);
+  const lb = +localStorage.getItem('lastBackup') || 0;
+  if (localStorage.getItem(SEEN_KEY) && Date.now() - lb > 30 * 864e5 && Math.random() < 0.3) {
+    return 'Lange kein Backup gemacht. Magst du es in den Einstellungen in iCloud sichern?';
+  }
   const last = localStorage.getItem(LAST_KEY);
   let line;
   do line = pool[Math.floor(Math.random() * pool.length)]; while (pool.length > 1 && line === last);

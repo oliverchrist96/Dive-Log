@@ -17,8 +17,10 @@
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 var(--sans); -webkit-font-smoothing: antialiased; }
-body { padding: env(safe-area-inset-top) 0 calc(var(--nav-h) + env(safe-area-inset-bottom)); }
-body.noscroll { overflow: hidden; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+/* App shell: only this area scrolls, so the tab bar never moves (iOS rubber-band). */
+#scroller { position: fixed; left: 0; right: 0; top: env(safe-area-inset-top); bottom: calc(var(--nav-h) + env(safe-area-inset-bottom)); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
+body.noscroll #scroller { overflow: hidden; }
 a { color: inherit; text-decoration: none; }
 main { max-width: 640px; margin: 0 auto; padding: 0 18px 32px; }
 b, .page, .hero-title { font-weight: 600; }
@@ -329,3 +331,4 @@ nav.tabs a.on svg { color: var(--blue); }
 @keyframes schildi-pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
 @keyframes schildi-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) { .schildi, .schildi-turtle, .schildi-bubble { animation: none !important; } }
+button.link { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; display: inline; text-align: left; }

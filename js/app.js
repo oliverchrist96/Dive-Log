@@ -4,7 +4,7 @@ import * as plus from './pluscode.js';
 import { BUDDY_CHECK, TOPICS, DISCLAIMER } from './knowledge.js';
 import { startSchildi } from './schildi.js';
 
-const VERSION = '0.10.0';
+const VERSION = '0.11.0';
 const $app = document.getElementById('app');
 const RED_SEA = [26.5, 34.5];
 
@@ -15,7 +15,8 @@ const I = {
   card: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 15h4M3 9.5h18"/>',
   chart: '<path d="M5 20V10M12 20V4M19 20v-7"/>',
   home: '<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-5h4v5"/>',
-  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+  gear: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  mask: '<path d="M1.5 10a3.5 3.5 0 0 1 3.5-3.5h9.5a3.5 3.5 0 0 1 3.5 3.5v1.5a4 4 0 0 1-4 4h-1.8l-1.3-1.7a1 1 0 0 0-1.6 0L8 15.5H5.5a4 4 0 0 1-4-4z"/><path d="M21 3v12.5a5 5 0 0 1-5 5h-3.5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   chev: '<path d="M9 5l7 7-7 7"/>',
@@ -190,7 +191,7 @@ async function route() {
         console.error(e);
         $app.innerHTML = `<p class="err">Fehler: ${esc(e.message)}</p>`;
       }
-      window.scrollTo(0, 0);
+      document.getElementById('scroller').scrollTop = 0;
       return;
     }
   }
@@ -1023,7 +1024,7 @@ async function statsView() {
   const deep = maxBy('maxDepth'), long = maxBy('duration'), cold = minBy('waterTemp'), warm = maxBy('waterTemp');
   const time = sum(vals('duration'));
   $app.innerHTML = `
-    ${header('Statistik', { back: ['#/', 'Start'] })}
+    ${header('Statistik', { back: ['#/', 'Basis'] })}
     ${!dives.length ? '<p class="muted">Noch keine Daten. Logge deinen ersten Tauchgang.</p>' : `
     <div class="stats4 three">
       <div><b>${dives.length}</b><span>Tauchgänge</span></div>
@@ -1120,13 +1121,19 @@ async function setupView() {
     `<label><span>${label}</span><input name="${k}" value="${esc(settings[k] ?? '')}" placeholder="${ph}" ${attrs}></label>`;
   const gear = await gearProfiles();
   const hiddenCount = (settings.hiddenFields || []).length;
+  const allDives = await db.all('dives');
+  const noBuddy = allDives.filter((d) => !d.buddy).length;
+  const lastBackup = +localStorage.getItem('lastBackup') || 0;
+  const days = lastBackup ? Math.floor((Date.now() - lastBackup) / 864e5) : null;
+  const buddyName = settings.buddy || 'Buddy';
   $app.innerHTML = `
-    ${header('Einstellungen', { back: ['#/', 'Start'] })}
+    ${header('Einstellungen', { back: ['#/', 'Basis'] })}
     ${standalone ? '' : `<div class="callout">In Safari auf <b>Teilen</b> und dann <b>Zum Home-Bildschirm</b> tippen. Dann läuft Schildi als App im Vollbild, und eure Daten bleiben dauerhaft gespeichert.</div>`}
     <form id="f" class="form" autocomplete="off">
       <p class="label">Profil</p>
       <div class="group">
         <div class="row2">${f('owner', 'Dein Name', 'Oli')}${f('buddy', 'Standard-Buddy', '')}</div>
+        <p class="small muted">Der Standard-Buddy wird bei jedem neuen Tauchgang automatisch eingetragen.${noBuddy && settings.buddy ? ` <button type="button" class="link" id="fillBuddy">Auch bei ${plural(noBuddy, 'älterem Tauchgang', 'älteren Tauchgängen')} ohne Buddy eintragen</button>` : ''}</p>
         ${f('startNo', 'Nummer des ersten Tauchgangs', '1', 'inputmode="numeric"')}
         <p class="small muted">Falls ihr schon Tauchgänge im alten Logbuch habt, tragt hier die nächste Nummer ein.</p>
       </div>
@@ -1140,13 +1147,19 @@ async function setupView() {
     <p class="label">Daten &amp; Backup</p>
     <dl class="kv card">
       <dt>Belegt</dt><dd>${est ? mb(est.usage || 0) : '–'}${est?.quota ? ` <span class="muted">von ${mb(est.quota)}</span>` : ''}</dd>
-      <dt>Dauerhaft</dt><dd>${persisted ? 'Ja' : standalone ? 'Ja (Home-Bildschirm)' : '<span class="red">Nein</span>'}</dd>
+      <dt>Dauerhaft</dt><dd>${persisted ? 'Ja' : standalone ? 'Ja (Home-Bildschirm)' : 'Nein'}</dd>
+      <dt>Letztes Backup</dt><dd>${days === null ? 'Noch keins' : days === 0 ? 'Heute' : days === 1 ? 'Gestern' : `vor ${days} Tagen`}</dd>
     </dl>
-    <p class="small muted">Alle Daten liegen nur auf diesem iPhone. Macht regelmäßig ein Backup, zum Beispiel nach jedem Urlaub, und speichert es in iCloud Drive.</p>
+    <p class="small muted">Alle Daten liegen nur auf diesem iPhone. Sichert das Backup in iCloud: Beim Teilen „In Dateien sichern“ wählen, dann „iCloud Drive“. Zum Laden tippt ihr auf „Backup laden“ und wählt die Datei dort aus.</p>
     <div class="btnrow">
-      <button class="btn small" id="exp">Backup ohne Videos</button>
-      <button class="btn small" id="expAll">Backup komplett</button>
+      <button class="btn small primary" id="exp">Backup in iCloud sichern</button>
+      <button class="btn small" id="expAll">Mit Videos</button>
       <label class="btn small">Backup laden<input type="file" id="imp" accept=".zip,application/zip" hidden></label>
+    </div>
+    <p class="label">Mit ${esc(buddyName)} teilen</p>
+    <p class="small muted">Schickt eure Tauchgänge an ${esc(buddyName)}, zum Beispiel per AirDrop oder WhatsApp. ${esc(buddyName)} tippt in Schildi auf „Backup laden“. Dabei kommen nur Tauchgänge dazu, die noch fehlen. Als Buddy steht dann dein Name drin, Einstellungen und Brevets bleiben unberührt.</p>
+    <div class="btnrow">
+      <button class="btn small" id="expBuddy">Tauchgänge an ${esc(buddyName)} schicken</button>
     </div>
     <p class="small" id="bstatus"></p>
     <p class="small muted center">Schildi v${VERSION} · Open Source · Daten bleiben lokal</p>`;
@@ -1159,10 +1172,18 @@ async function setupView() {
       if (val === null || val === '') await db.del('settings', k);
       else await db.setSetting(k, val);
     }
+    await db.del('settings', 'buddyAuto');
     toast('Gespeichert');
   });
   const status = qs('#bstatus');
   qs('#exp').addEventListener('click', () => exportBackup(false, status));
+  qs('#expBuddy').addEventListener('click', () => exportBackup(false, status, true));
+  qs('#fillBuddy')?.addEventListener('click', async () => {
+    if (!confirm(`Bei ${noBuddy} Tauchgängen ohne Buddy „${settings.buddy}“ eintragen?`)) return;
+    for (const d of allDives.filter((x) => !x.buddy)) await db.put('dives', { ...d, buddy: settings.buddy });
+    toast('Eingetragen');
+    setupView();
+  });
   qs('#expAll').addEventListener('click', () => exportBackup(true, status));
   qs('#imp').addEventListener('change', async (e) => {
     const file = e.target.files[0];
@@ -1181,13 +1202,24 @@ async function setupView() {
 const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/heic': 'heic', 'video/mp4': 'mp4', 'video/quicktime': 'mov' };
 const extFor = (m) => EXT[m.mime] || (m.name?.split('.').pop() || 'bin').toLowerCase();
 
-async function exportBackup(withVideos, status) {
+async function exportBackup(withVideos, status, forBuddy = false) {
   status.textContent = 'Sammle Daten …';
-  const [dives, sites, media, settings, certs] = await Promise.all(['dives', 'sites', 'media', 'settings', 'certs'].map(db.all));
+  let [dives, sites, media, settings, certs] = await Promise.all(['dives', 'sites', 'media', 'settings', 'certs'].map(db.all));
+  const owner = settings.find((x) => x.key === 'owner')?.value || '';
+  if (forBuddy && !owner) {
+    status.textContent = 'Trag oben zuerst deinen Namen ein und speichere, dann weiß dein Buddy, von wem die Tauchgänge kommen.';
+    return;
+  }
+  if (forBuddy) {
+    // Only dives, their sites and photos. The receiver sees the sender as buddy.
+    dives = dives.map((d) => ({ ...d, buddy: owner || d.buddy }));
+    settings = [];
+    certs = [];
+  }
   const included = media.filter((m) => withVideos || m.type !== 'video');
   const meta = included.map(({ blob, thumb, ...m }) => ({ ...m, file: `media/${m.id}.${extFor(m)}`, thumbFile: thumb ? `thumbs/${m.id}.jpg` : null }));
   const certMeta = certs.map(({ front, back, ...c }) => ({ ...c, frontFile: front ? `certs/${c.id}-front.jpg` : null, backFile: back ? `certs/${c.id}-back.jpg` : null }));
-  const data = { app: 'divelog', format: 2, version: VERSION, exportedAt: new Date().toISOString(), dives: dives.map(({ cover, ...d }) => d), sites, settings, media: meta, certs: certMeta };
+  const data = { app: 'divelog', format: 2, kind: forBuddy ? 'buddy' : 'backup', from: owner, version: VERSION, exportedAt: new Date().toISOString(), dives: dives.map(({ cover, ...d }) => d), sites, settings, media: meta, certs: certMeta };
   const files = [{ name: 'divelog.json', data: JSON.stringify(data, null, 1) }];
   included.forEach((m, i) => {
     files.push({ name: meta[i].file, data: m.blob });
@@ -1198,14 +1230,18 @@ async function exportBackup(withVideos, status) {
     if (c.back) files.push({ name: certMeta[i].backFile, data: c.back });
   });
   const zip = await createZip(files, (i, n) => (status.textContent = `Packe ${i} von ${n} …`));
-  const name = `divelog-${today()}${withVideos ? '-komplett' : ''}.zip`;
+  const name = forBuddy ? `schildi-tauchgaenge-${(owner || 'buddy').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${today()}.zip` : `schildi-backup-${today()}${withVideos ? '-komplett' : ''}.zip`;
   const file = new File([zip], name, { type: 'application/zip' });
-  status.innerHTML = `Fertig: ${(zip.size / 1024 / 1024).toFixed(1)} MB <button class="btn small primary" id="save">Speichern</button>`;
-  // Sharing needs a fresh tap on iOS, so the user taps "Speichern".
+  status.innerHTML = `Fertig: ${(zip.size / 1024 / 1024).toFixed(1)} MB <button class="btn small primary" id="save">${forBuddy ? 'Senden' : 'Sichern'}</button>`;
+  // Sharing needs a fresh tap on iOS, so the user taps once more.
   qs('#save').addEventListener('click', async () => {
     if (navigator.canShare?.({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: name }); } catch {}
+      try {
+        await navigator.share({ files: [file], title: name });
+        if (!forBuddy) localStorage.setItem('lastBackup', Date.now());
+      } catch {}
     } else {
+      if (!forBuddy) localStorage.setItem('lastBackup', Date.now());
       const a = document.createElement('a');
       a.href = URL.createObjectURL(file);
       a.download = name;
@@ -1223,6 +1259,7 @@ async function importBackup(file, status) {
   const data = JSON.parse(await jsonBlob.text());
   if (data.app !== 'divelog') throw new Error('Kein Dive-Log-Backup');
   const img = (name) => (name && entries.get(name) ? new Blob([entries.get(name)], { type: 'image/jpeg' }) : null);
+  if (data.kind === 'buddy') return importFromBuddy(data, entries, img, status);
   for (const s of data.sites || []) await db.put('sites', s);
   for (const s of data.settings || []) await db.put('settings', s);
   for (const c of data.certs || []) {
@@ -1248,6 +1285,33 @@ async function importBackup(file, status) {
   status.textContent = `${(data.dives || []).length} Tauchgänge, ${(data.media || []).length} Medien, ${(data.certs || []).length} Brevets geladen`;
 }
 
+// Buddy share: add only what is missing, never touch settings or certs.
+async function importFromBuddy(data, entries, img, status) {
+  const have = new Set((await db.all('dives')).map((d) => d.id));
+  const haveSites = new Set((await db.all('sites')).map((x) => x.id));
+  const fresh = (data.dives || []).filter((d) => !have.has(d.id));
+  const ids = new Set(fresh.map((d) => d.id));
+  for (const site of data.sites || []) if (!haveSites.has(site.id)) await db.put('sites', site);
+  const covers = {};
+  for (const m of (data.media || []).filter((x) => ids.has(x.diveId))) {
+    const blob = entries.get(m.file);
+    if (!blob) continue;
+    const thumb = img(m.thumbFile);
+    const { file: _f, thumbFile: _t, ...rest } = m;
+    await db.put('media', { ...rest, blob: new Blob([blob], { type: m.mime }), thumb });
+    if (thumb && !covers[m.diveId]) covers[m.diveId] = thumb;
+  }
+  for (const d of fresh) await db.put('dives', { ...d, cover: covers[d.id] || null });
+  // The sender becomes the default buddy here, unless one was chosen by hand.
+  if (data.from && (await db.getSetting('buddyAuto', false))) {
+    await db.setSetting('buddy', data.from);
+    await db.del('settings', 'buddyAuto');
+  }
+  await askPersist();
+  const skipped = (data.dives || []).length - fresh.length;
+  status.textContent = `${plural(fresh.length, 'neuer Tauchgang', 'neue Tauchgänge')} von ${data.from || 'deinem Buddy'}${skipped ? `, ${skipped} schon vorhanden` : ''}`;
+}
+
 // ---------- boot ----------
 if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller;
@@ -1262,5 +1326,15 @@ if ('serviceWorker' in navigator) {
     bar.onclick = () => location.reload();
   });
 }
+// One-time defaults: Oli and Franzi always dive together.
+async function initDefaults() {
+  if (await db.getSetting('buddyInit', false)) return;
+  if (!(await db.getSetting('buddy', ''))) {
+    await db.setSetting('buddy', 'Franzi');
+    await db.setSetting('buddyAuto', true);
+  }
+  await db.setSetting('buddyInit', true);
+}
+await initDefaults().catch(() => {});
 route();
 startSchildi(LOGO, VERSION, !!navigator.serviceWorker?.controller);
