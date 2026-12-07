@@ -2,6 +2,9 @@
 // and presents the patch notes once after an update.
 
 export const CHANGELOG = [
+  { v: '0.12.1', notes: [
+    'Ich singe jetzt bei jedem dritten Öffnen mein Lied.',
+  ] },
   { v: '0.12.0', notes: [
     'Das Menü sitzt wieder ganz unten.',
     'Wissen besteht jetzt aus Kacheln.',
@@ -28,6 +31,8 @@ export const CHANGELOG = [
   ] },
 ];
 
+const SONG = 'Schildiii, Schlildi-Schillldiii, Schildiii-Schildooo-Schildaaa!';
+
 const LINES = {
   any: [
     'Na, heute schon getaucht?',
@@ -48,7 +53,6 @@ const LINES = {
     'Wer war heute der bessere Buddy?',
     'Ich schwimm dann mal mit, ja?',
     'Das Rote Meer vermisst dich.',
-    'Schildiii, Schlildi-Schillldiii, Schildiii-Schildooo-Schildaaa!',
   ],
   morning: ['Guten Morgen! Früher Tauchgang heute?', 'Morgens ist das Riff am ruhigsten.'],
   evening: ['Feierabend. Zeit, den Tauchgang zu loggen.', 'Schönen Abend! Wie war es unter Wasser?'],
@@ -66,6 +70,10 @@ const cmp = (a, b) => {
 };
 
 function pickLine() {
+  // Every third greeting is Schildi's song.
+  const count = (+localStorage.getItem('schildiCount') || 0) + 1;
+  localStorage.setItem('schildiCount', count);
+  if (count % 3 === 0) return SONG;
   const h = new Date().getHours();
   const pool = [...LINES.any];
   if (h >= 5 && h < 10) pool.push(...LINES.morning, ...LINES.morning);

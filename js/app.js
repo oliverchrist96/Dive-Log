@@ -4,7 +4,7 @@ import * as plus from './pluscode.js';
 import { BUDDY_CHECK, TOPICS, DISCLAIMER, BUDDY_IC, GEAR_IC, GEAR_UNIT, GEAR_BASIC, GEAR_UNIT_SVG, GEAR_BASIC_SVG } from './knowledge.js';
 import { startSchildi } from './schildi.js';
 
-const VERSION = '0.12.0';
+const VERSION = '0.12.1';
 const $app = document.getElementById('app');
 const RED_SEA = [26.5, 34.5];
 
